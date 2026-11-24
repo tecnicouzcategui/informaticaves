@@ -91,7 +91,7 @@ export {
 
 // ── Helpers de DB ────────────────────────────────────────────
 
-/** Obtiene todos los servicios publicados (del catálogo general y de técnicos activos) */
+/** Obtiene todos los servicios publicados del catálogo oficial administrado por el Super Administrador */
 export async function getServiciosPublicados() {
   try {
     const q = query(
@@ -110,7 +110,7 @@ export async function getServiciosPublicados() {
     return results;
   } catch (err) {
     console.warn('[getServiciosPublicados] Error:', err);
-    return SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado');
+    throw err;
   }
 }
 

@@ -56,11 +56,11 @@
       📴 Sin conexión — Mostrando precios en caché
     </div>
 
-    <!-- ── Barra de Administración de Servicios (visible para Admin y Técnico) ── -->
+    <!-- ── Barra de Administración de Servicios (visible solo para Super Administrador) ── -->
     <div id="admin-servicios-bar" style="display:none; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(246,173,85,0.15), rgba(237,137,54,0.06)); border:1px solid rgba(246,173,85,0.35); padding:1rem 1.25rem; border-radius:0.75rem; margin-bottom:1.5rem; flex-wrap:wrap; gap:0.75rem;">
       <div>
         <div style="font-weight:800; color:#f6ad55; font-size:1.05rem;">⚙️ Gestión del Catálogo de Servicios</div>
-        <div style="font-size:0.82rem; color:var(--text-muted);">Como Administrador y Técnico puedes publicar nuevos servicios y ajustar precios.</div>
+        <div style="font-size:0.82rem; color:var(--text-muted);">Como Administrador Principal puedes publicar nuevos servicios y gestionar los precios oficiales.</div>
       </div>
       <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
         <button id="btn-nuevo-servicio-modal" class="btn btn-primary btn-sm" style="background:#f6ad55; color:#1a202c; font-weight:700; padding:0.6rem 1rem;">
@@ -166,7 +166,7 @@
 
     <div class="form-group" style="margin-bottom:0.85rem;">
       <label class="form-label" for="svc-precio">Precio Base (USD) *</label>
-      <input type="number" id="svc-precio" class="form-input" placeholder="25" min="1" required>
+      <input type="number" id="svc-precio" class="form-input" placeholder="25" min="0" step="0.01" required>
     </div>
 
     <div class="form-group" style="margin-bottom:1rem;">
@@ -197,6 +197,20 @@
     navigator.serviceWorker.register('./sw.js').catch(console.warn);
   }
 
+  // ── Estado del catálogo (declarado antes de onAuthChange para evitar TDZ) ──
+  let todosServicios = [];
+  let catActiva = 'todos';
+
+  function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   // ── Auth UI & Admin Bar ──
   const adminBar      = document.getElementById('admin-servicios-bar');
   const modalNuevo    = document.getElementById('modal-nuevo-servicio');
@@ -208,9 +222,7 @@
   function isSuperAdminUser() {
     return !!(
       Auth.isAdmin ||
-      localStorage.getItem('infovzla_local_admin') === '1' ||
-      localStorage.getItem('infovzla_user_role') === 'admin' ||
-      Auth.isSuperAdminIdentifier(localStorage.getItem('infovzla_user_cedula'))
+      (Auth.currentUser && Auth.isSuperAdminIdentifier(Auth.currentUser.uid || Auth.currentUser.email))
     );
   }
 
@@ -275,6 +287,8 @@
       document.getElementById('svc-nombre').value = '';
       document.getElementById('svc-precio').value = '';
       document.getElementById('svc-desc').value = '';
+      const popEl = document.getElementById('svc-popular');
+      if (popEl) popEl.checked = false;
       todosServicios.unshift({ ...nuevo, id: docRef.id });
       renderServicios();
     } catch (err) {
@@ -295,9 +309,6 @@
   document.getElementById('wa-modal-skip-btn')?.addEventListener('click', Auth.closeWhatsAppModal);
 
   // ── Cargar servicios ──
-  let todosServicios = [];
-  let catActiva = 'todos';
-
   async function cargarServicios() {
     try {
       // 1. Renderizar de inmediato desde caché si existe (sin sobrescribir con precios por defecto antes de consultar Firestore)
@@ -353,15 +364,18 @@
       return;
     }
 
-    grid.innerHTML = filtered.map(s => `
-      <div class="service-card cat-${s.categoria}" onclick="${isAdminOnly ? '' : `irASolicitud('${s.id}')`}">
+    grid.innerHTML = filtered.map(s => {
+      const safeId = escapeHtml(s.id);
+      const safeCat = escapeHtml(s.categoria || '');
+      return `
+      <div class="service-card cat-${safeCat}" onclick="${isAdminOnly ? '' : `irASolicitud('${safeId}')`}">
         ${s.popular ? '<span class="service-badge badge-popular">⭐ Popular</span>' : ''}
-        <span class="service-emoji">${s.emoji || '📌'}</span>
-        <div class="service-name">${s.nombre}</div>
-        <div class="service-desc">${s.descripcion}</div>
+        <span class="service-emoji">${escapeHtml(s.emoji || '📌')}</span>
+        <div class="service-name">${escapeHtml(s.nombre)}</div>
+        <div class="service-desc">${escapeHtml(s.descripcion)}</div>
         <div class="service-price">
-          <span class="price-amount">$${s.precio}</span>
-          <span class="price-currency">${s.moneda || 'USD'} · Precio base</span>
+          <span class="price-amount">$${escapeHtml(s.precio)}</span>
+          <span class="price-currency">${escapeHtml(s.moneda || 'USD')} · Precio base</span>
         </div>
         <div style="margin-top:0.75rem">
           ${isAdminOnly ? `
@@ -369,13 +383,14 @@
               ⚙️ Gestionar en Panel Admin
             </a>
           ` : `
-            <button class="btn btn-primary btn-sm w-full" onclick="event.stopPropagation();irASolicitud('${s.id}')">
+            <button class="btn btn-primary btn-sm w-full" onclick="event.stopPropagation();irASolicitud('${safeId}')">
               📤 Solicitar este servicio
             </button>
           `}
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   window.irASolicitud = function(id) {
