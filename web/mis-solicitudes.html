@@ -553,7 +553,7 @@
 
       unsubscribe = onSnapshot(q, async snap => {
         const lista = snap.docs
-          .map(d => ({ id: d.id, ...d.data() }))
+          .map(d => ({ ...d.data(), id: d.id }))
           .sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
 
         solicitudesCargadas = lista;

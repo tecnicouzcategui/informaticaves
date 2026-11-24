@@ -139,22 +139,18 @@ async function cargarServicios() {
   const select = document.getElementById('select-servicio');
   if (!select) return;
 
-  // 1. Cargar inmediatamente de caché o defaults para evitar spinner/vacío
+  // 1. Cargar de caché si existe mientras se consultan los precios oficiales de Firestore
   const cached = getCachedServicios();
   if (cached && Array.isArray(cached) && cached.length > 0) {
     serviciosDisponibles = cached;
     renderSelectOptions(select, serviciosDisponibles);
     preseleccionarDesdeURL();
-  } else {
-    serviciosDisponibles = SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado');
-    renderSelectOptions(select, serviciosDisponibles);
-    preseleccionarDesdeURL();
   }
 
-  // 2. Traer datos frescos de Firestore en segundo plano
+  // 2. Traer datos y precios oficiales frescos desde Firestore
   try {
     const fresh = await getServiciosPublicados();
-    if (fresh && Array.isArray(fresh) && fresh.length > 0) {
+    if (Array.isArray(fresh)) {
       serviciosDisponibles = fresh;
       renderSelectOptions(select, serviciosDisponibles);
       preseleccionarDesdeURL();
@@ -162,6 +158,11 @@ async function cargarServicios() {
     }
   } catch (err) {
     console.warn('[Solicitud] Usando catálogo local:', err);
+    if (!serviciosDisponibles.length) {
+      serviciosDisponibles = SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado');
+      renderSelectOptions(select, serviciosDisponibles);
+      preseleccionarDesdeURL();
+    }
   }
 }
 

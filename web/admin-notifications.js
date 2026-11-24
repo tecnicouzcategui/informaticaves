@@ -98,11 +98,11 @@ export function initGlobalAdminNotifications() {
         _notifSeenIds.add(id);
         
         if (!_initialLoad) {
-          _alertarNuevaSolicitud({ id, ...data });
+          _alertarNuevaSolicitud({ ...data, id });
         } else if (data.timestamp) {
           const docMs = data.timestamp.toDate ? data.timestamp.toDate().getTime() : 0;
           // Solo alertar notificaciones muy recientes en carga inicial
-          if (ahora - docMs < 60000) _alertarNuevaSolicitud({ id, ...data });
+          if (ahora - docMs < 60000) _alertarNuevaSolicitud({ ...data, id });
         }
       }
     });

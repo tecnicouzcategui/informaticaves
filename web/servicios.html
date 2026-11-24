@@ -205,19 +205,41 @@
   const btnCancelModal= document.getElementById('modal-svc-cancel');
   const btnSaveModal  = document.getElementById('modal-svc-save');
 
-  function checkAdminBar() {
-    const isAdmOrTec = Auth.isAdmin || Auth.isTecnico || localStorage.getItem('infovzla_local_admin') === '1' || localStorage.getItem('infovzla_user_role') === 'admin' || localStorage.getItem('infovzla_user_role') === 'tecnico';
-    if (adminBar) adminBar.style.display = isAdmOrTec ? 'flex' : 'none';
+  function isSuperAdminUser() {
+    return !!(
+      Auth.isAdmin ||
+      localStorage.getItem('infovzla_local_admin') === '1' ||
+      localStorage.getItem('infovzla_user_role') === 'admin' ||
+      Auth.isSuperAdminIdentifier(localStorage.getItem('infovzla_user_cedula'))
+    );
   }
-  Auth.onAuthChange(checkAdminBar);
+
+  function checkAdminBar() {
+    const isAdminOnly = isSuperAdminUser();
+    if (adminBar) adminBar.style.display = isAdminOnly ? 'flex' : 'none';
+  }
+  Auth.onAuthChange(() => {
+    checkAdminBar();
+    if (todosServicios.length) renderServicios();
+  });
   checkAdminBar();
 
-  btnNuevoModal?.addEventListener('click', () => modalNuevo?.classList.add('open'));
+  btnNuevoModal?.addEventListener('click', () => {
+    if (!isSuperAdminUser()) {
+      Auth.showToast('Solo el Administrador Principal puede publicar o modificar precios del catálogo.', 'error');
+      return;
+    }
+    modalNuevo?.classList.add('open');
+  });
   function cerrarModalSvc() { modalNuevo?.classList.remove('open'); }
   btnCloseModal?.addEventListener('click', cerrarModalSvc);
   btnCancelModal?.addEventListener('click', cerrarModalSvc);
 
   btnSaveModal?.addEventListener('click', async () => {
+    if (!isSuperAdminUser()) {
+      Auth.showToast('Solo el Administrador Principal puede publicar o modificar precios del catálogo.', 'error');
+      return;
+    }
     const nombre = document.getElementById('svc-nombre')?.value.trim();
     const cat    = document.getElementById('svc-categoria')?.value;
     const emoji  = document.getElementById('svc-emoji')?.value || '🛠️';
@@ -225,8 +247,8 @@
     const desc   = document.getElementById('svc-desc')?.value.trim();
     const popular= document.getElementById('svc-popular')?.checked;
 
-    if (!nombre || !precio || !desc) {
-      Auth.showToast('Completa los campos obligatorios (nombre, precio, descripción).', 'error');
+    if (!nombre || !Number.isFinite(precio) || precio < 0 || !desc) {
+      Auth.showToast('Completa los campos obligatorios (nombre, precio válido, descripción).', 'error');
       return;
     }
 
@@ -246,13 +268,14 @@
     };
 
     try {
-      await addDoc(collection(db, COLS.servicios), nuevo);
+      const docRef = await addDoc(collection(db, COLS.servicios), nuevo);
+      try { localStorage.removeItem('infovzla_servicios'); } catch (_) {}
       Auth.showToast('✅ ¡Servicio publicado con éxito en el catálogo!', 'success');
       cerrarModalSvc();
       document.getElementById('svc-nombre').value = '';
       document.getElementById('svc-precio').value = '';
       document.getElementById('svc-desc').value = '';
-      todosServicios.unshift({ id: `svc_${Date.now()}`, ...nuevo });
+      todosServicios.unshift({ ...nuevo, id: docRef.id });
       renderServicios();
     } catch (err) {
       console.error(err);
@@ -277,8 +300,7 @@
 
   async function cargarServicios() {
     try {
-      // 1. Renderizar de inmediato desde localStorage o SERVICIOS_DEFAULT
-      let loaded = false;
+      // 1. Renderizar de inmediato desde caché si existe (sin sobrescribir con precios por defecto antes de consultar Firestore)
       const cached = localStorage.getItem('infovzla_servicios');
       if (cached) {
         try {
@@ -286,21 +308,16 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             todosServicios = parsed;
             renderServicios();
-            loaded = true;
           }
         } catch (_) {}
       }
-      if (!loaded || !todosServicios || !todosServicios.length) {
-        todosServicios = Array.isArray(SERVICIOS_DEFAULT) ? SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado') : [];
-        renderServicios();
-      }
 
-      // 2. Obtener datos frescos desde Firestore
+      // 2. Obtener los precios y servicios oficiales frescos desde Firestore
       try {
         const freshPromise = getServiciosPublicados();
-        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000));
         const fresh = await Promise.race([freshPromise, timeoutPromise]);
-        if (fresh && Array.isArray(fresh) && fresh.length > 0) {
+        if (Array.isArray(fresh)) {
           todosServicios = fresh;
           localStorage.setItem('infovzla_servicios', JSON.stringify(fresh));
           renderServicios();
@@ -309,6 +326,10 @@
         console.warn('[Servicios] Usando versión en caché o base:', err);
         if (!navigator.onLine) {
           document.getElementById('offline-banner')?.classList.add('show');
+        }
+        if (!todosServicios || !todosServicios.length) {
+          todosServicios = Array.isArray(SERVICIOS_DEFAULT) ? SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado') : [];
+          renderServicios();
         }
       }
     } catch (e) {
@@ -322,7 +343,7 @@
 
   function renderServicios() {
     const grid = document.getElementById('services-grid');
-    const isAdmOrTec = Auth.isAdmin || Auth.isTecnico || localStorage.getItem('infovzla_local_admin') === '1' || localStorage.getItem('infovzla_user_role') === 'admin' || localStorage.getItem('infovzla_user_role') === 'tecnico';
+    const isAdminOnly = isSuperAdminUser();
     const filtered = catActiva === 'todos'
       ? todosServicios
       : todosServicios.filter(s => s.categoria === catActiva);
@@ -333,17 +354,17 @@
     }
 
     grid.innerHTML = filtered.map(s => `
-      <div class="service-card cat-${s.categoria}" onclick="${isAdmOrTec ? '' : `irASolicitud('${s.id}')`}">
+      <div class="service-card cat-${s.categoria}" onclick="${isAdminOnly ? '' : `irASolicitud('${s.id}')`}">
         ${s.popular ? '<span class="service-badge badge-popular">⭐ Popular</span>' : ''}
         <span class="service-emoji">${s.emoji || '📌'}</span>
         <div class="service-name">${s.nombre}</div>
         <div class="service-desc">${s.descripcion}</div>
         <div class="service-price">
           <span class="price-amount">$${s.precio}</span>
-          <span class="price-currency">${s.moneda} · Precio base</span>
+          <span class="price-currency">${s.moneda || 'USD'} · Precio base</span>
         </div>
         <div style="margin-top:0.75rem">
-          ${isAdmOrTec ? `
+          ${isAdminOnly ? `
             <a href="admin.html" class="btn btn-secondary btn-sm w-full" style="text-decoration:none; display:inline-block; text-align:center;" onclick="event.stopPropagation();">
               ⚙️ Gestionar en Panel Admin
             </a>

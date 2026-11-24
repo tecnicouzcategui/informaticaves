@@ -6,13 +6,13 @@
 
 import {
   db, auth, collection, doc,
-  getDocs, addDoc, updateDoc, deleteDoc,
+  getDocs, addDoc, updateDoc, deleteDoc, setDoc, deleteField,
   onSnapshot, query, orderBy, serverTimestamp, where,
   getTodosServicios, COLS,
   actualizarEstadoCaso, getValoraciones,
   seedFAQsIfEmpty, getTodosTecnicos,
   actualizarEstadoTecnico, asignarTecnicoASolicitud,
-  isSuperAdminIdentifier
+  SUPER_ADMIN_DATA, isSuperAdminIdentifier
 } from './firebase.js';
 import { currentUser, isAdmin, onAuthChange, showToast } from './auth.js';
 
@@ -117,6 +117,19 @@ function setActiveTab(tab) {
 // ════════════════════════════════════════════════════════════
 let servicios = [];
 
+function limpiarCacheServicios() {
+  try {
+    localStorage.removeItem('infovzla_servicios');
+  } catch (_) {}
+}
+
+function actualizarStatServicios() {
+  const statEl = document.getElementById('stat-servicios');
+  if (statEl) {
+    statEl.textContent = servicios.filter(s => s.estado === 'publicado').length;
+  }
+}
+
 async function cargarServicios() {
   const tbody = document.getElementById('servicios-tbody');
   if (!tbody) return;
@@ -125,15 +138,19 @@ async function cargarServicios() {
 
   try {
     const snap = await getDocs(collection(db, COLS.servicios));
-    servicios  = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // IMPORTANT: id: d.id MUST come AFTER ...d.data() so any legacy `id` field inside document data never overrides the real Firestore document ID.
+    servicios  = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     servicios.sort((a, b) => {
-      if (a.categoria < b.categoria) return -1;
-      if (a.categoria > b.categoria) return 1;
+      const catA = a.categoria || '';
+      const catB = b.categoria || '';
+      if (catA < catB) return -1;
+      if (catA > catB) return 1;
       return (a.nombre || '').localeCompare(b.nombre || '');
     });
     renderTablaServicios();
+    actualizarStatServicios();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center" style="color:var(--red);padding:2rem">Error: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center" style="color:var(--red);padding:2rem">Error: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -155,25 +172,28 @@ function renderTablaServicios() {
     return;
   }
 
-  tbody.innerHTML = servicios.map(s => `
+  tbody.innerHTML = servicios.map(s => {
+    const safeId = escapeHtml(s.id);
+    return `
     <tr>
-      <td><span style="font-size:1.3rem">${s.emoji || '📌'}</span></td>
-      <td style="color:var(--text);font-weight:600">${s.nombre}</td>
-      <td style="font-family:'Fira Code',monospace;color:var(--green)">$${s.precio} ${s.moneda}</td>
-      <td><span class="status-chip ${s.estado === 'publicado' ? 'status-published' : 'status-draft'}">${s.estado}</span></td>
-      <td style="color:var(--text-muted)">${s.categoria}</td>
+      <td><span style="font-size:1.3rem">${escapeHtml(s.emoji || '📌')}</span></td>
+      <td style="color:var(--text);font-weight:600">${escapeHtml(s.nombre || '—')}</td>
+      <td style="font-family:'Fira Code',monospace;color:var(--green)">$${escapeHtml(s.precio)} ${escapeHtml(s.moneda || 'USD')}</td>
+      <td><span class="status-chip ${s.estado === 'publicado' ? 'status-published' : 'status-draft'}">${escapeHtml(s.estado || 'borrador')}</span></td>
+      <td style="color:var(--text-muted)">${escapeHtml(s.categoria || '—')}</td>
       <td>
         <div class="flex gap-1">
-          <button class="btn btn-sm btn-secondary" onclick="adminEditarServicio('${s.id}')">✏️ Editar</button>
+          <button class="btn btn-sm btn-secondary" onclick="adminEditarServicio('${safeId}')">✏️ Editar</button>
           ${s.estado === 'borrador'
-            ? `<button class="btn btn-sm btn-success" onclick="adminPublicarServicio('${s.id}')">🚀 Publicar</button>`
-            : `<button class="btn btn-sm btn-ghost" onclick="adminDesPublicarServicio('${s.id}')">📦 Borrador</button>`
+            ? `<button class="btn btn-sm btn-success" onclick="adminPublicarServicio('${safeId}')">🚀 Publicar</button>`
+            : `<button class="btn btn-sm btn-ghost" onclick="adminDesPublicarServicio('${safeId}')">📦 Borrador</button>`
           }
-          <button class="btn btn-sm btn-danger" onclick="adminEliminarServicio('${s.id}')">🗑</button>
+          <button class="btn btn-sm btn-danger" onclick="adminEliminarServicio('${safeId}')">🗑</button>
         </div>
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 }
 
 window.adminCargarServiciosDefault = async function() {
@@ -181,20 +201,64 @@ window.adminCargarServiciosDefault = async function() {
   try {
     const btn = document.querySelector('button[onclick="adminCargarServiciosDefault()"]');
     if (btn) btn.innerHTML = '<span class="spinner"></span> Cargando...';
-    
-    // Asumimos que SERVICIOS_DEFAULT viene importado de firebase.js
+
     const { SERVICIOS_DEFAULT } = await import('./firebase.js');
     for (const s of SERVICIOS_DEFAULT) {
-      const data = { ...s };
-      delete data.id; // Limpiar ID por si acaso
+      const { id: docId, ...data } = s;
       data.creadoEn = serverTimestamp();
       data.updatedAt = serverTimestamp();
-      await addDoc(collection(db, COLS.servicios), data);
+      await setDoc(doc(db, COLS.servicios, docId), data, { merge: true });
     }
+    limpiarCacheServicios();
     showToast('✅ Catálogo cargado exitosamente', 'success');
     await cargarServicios();
   } catch (err) {
     showToast(`❌ Error al cargar: ${err.message}`, 'error');
+  }
+};
+
+window.adminLimpiarDuplicadosServicios = async function() {
+  if (!servicios.length) {
+    showToast('No hay servicios cargados.', 'info');
+    return;
+  }
+
+  const vistos = new Map();
+  const duplicados = [];
+  for (const s of servicios) {
+    const key = [
+      String(s.nombre || '').trim().toLowerCase(),
+      Number(s.precio || 0),
+      String(s.moneda || 'USD').trim().toUpperCase(),
+      String(s.categoria || '').trim().toLowerCase(),
+      String(s.estado || '').trim().toLowerCase()
+    ].join('|');
+
+    if (vistos.has(key)) {
+      duplicados.push(s);
+    } else {
+      vistos.set(key, s);
+    }
+  }
+
+  if (!duplicados.length) {
+    showToast('✅ No hay servicios duplicados exactos.', 'info');
+    return;
+  }
+
+  const resumen = duplicados.slice(0, 8).map(d => `• ${d.nombre} ($${d.precio} ${d.moneda || 'USD'})`).join('\n');
+  const extra = duplicados.length > 8 ? `\n... y ${duplicados.length - 8} más.` : '';
+  if (!confirm(`Se encontraron ${duplicados.length} servicio(s) repetido(s) exacto(s):\n\n${resumen}${extra}\n\nSe conservará 1 copia de cada uno y se eliminarán los repetidos. ¿Continuar?`)) {
+    return;
+  }
+
+  try {
+    await Promise.all(duplicados.map(s => deleteDoc(doc(db, COLS.servicios, s.id))));
+    limpiarCacheServicios();
+    showToast(`✅ ${duplicados.length} servicio(s) duplicado(s) eliminado(s)`, 'success');
+    await cargarServicios();
+  } catch (err) {
+    showToast(`❌ Error al limpiar duplicados: ${err.message}`, 'error');
   }
 };
 
@@ -206,27 +270,36 @@ window.adminEditarServicio = function(id) {
 };
 
 window.adminPublicarServicio = async function(id) {
+  if (!id) return;
   if (!confirm('¿Publicar este servicio?')) return;
   try {
     await updateDoc(doc(db, COLS.servicios, id), { estado: 'publicado', updatedAt: serverTimestamp() });
+    limpiarCacheServicios();
     showToast('✅ Servicio publicado', 'success');
     await cargarServicios();
   } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
 };
 
 window.adminDesPublicarServicio = async function(id) {
+  if (!id) return;
   if (!confirm('¿Mover a borrador?')) return;
   try {
     await updateDoc(doc(db, COLS.servicios, id), { estado: 'borrador', updatedAt: serverTimestamp() });
+    limpiarCacheServicios();
     showToast('📦 Movido a borrador', 'info');
     await cargarServicios();
   } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
 };
 
 window.adminEliminarServicio = async function(id) {
+  if (!id) {
+    showToast('❌ ID de servicio inválido', 'error');
+    return;
+  }
   if (!confirm('¿Eliminar permanentemente? Esta acción no se puede deshacer.')) return;
   try {
     await deleteDoc(doc(db, COLS.servicios, id));
+    limpiarCacheServicios();
     showToast('🗑 Servicio eliminado', 'info');
     await cargarServicios();
   } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
@@ -290,7 +363,17 @@ window.adminGuardarServicio = async function() {
       valid = false;
       return;
     }
-    data[f] = f === 'precio' ? parseFloat(val) : val;
+    if (f === 'precio') {
+      const num = parseFloat(val);
+      if (!Number.isFinite(num) || num < 0) {
+        showToast('⚠️ El precio debe ser un número válido mayor o igual a 0', 'error');
+        valid = false;
+        return;
+      }
+      data[f] = num;
+    } else {
+      data[f] = val;
+    }
   });
 
   if (!valid) return;
@@ -301,13 +384,17 @@ window.adminGuardarServicio = async function() {
 
   try {
     if (editingServiceId) {
-      await updateDoc(doc(db, COLS.servicios, editingServiceId), data);
+      await updateDoc(doc(db, COLS.servicios, editingServiceId), {
+        ...data,
+        id: deleteField()
+      });
       showToast('✅ Servicio actualizado', 'success');
     } else {
       data.creadoEn = serverTimestamp();
       await addDoc(collection(db, COLS.servicios), data);
       showToast('✅ Servicio creado', 'success');
     }
+    limpiarCacheServicios();
     closeServicioModal();
     await cargarServicios();
   } catch (err) {
@@ -342,9 +429,14 @@ async function cargarSolicitudes() {
     // ── La detección de nuevas solicitudes (audio y notificaciones) fue movida a admin-notifications.js ──
     solicitudesInitialLoad = false;
 
-    solicitudesList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    solicitudesList = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    const statSolEl = document.getElementById('stat-solicitudes');
+    if (statSolEl) statSolEl.textContent = solicitudesList.length;
+    const statPendEl = document.getElementById('stat-pendientes');
+    if (statPendEl) statPendEl.textContent = solicitudesList.filter(s => !s.leida).length;
+
     if (!solicitudesList.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-dim)">No hay solicitudes aún.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--text-dim)">No hay solicitudes aún.</td></tr>';
       return;
     }
 
@@ -600,7 +692,7 @@ async function cargarFAQ() {
     await seedFAQsIfEmpty();
 
     const snap = await getDocs(collection(db, COLS.faq));
-    faqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    faqs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     faqs.sort((a, b) => (a.orden || 0) - (b.orden || 0));
     renderFAQList();
   } catch (err) {
@@ -645,22 +737,28 @@ window.adminNuevaFAQ    = function() { openFAQModal(); };
 window.adminEditarFAQ   = function(id) { openFAQModal(faqs.find(f => f.id === id)); };
 
 window.adminPublicarFAQ = async function(id) {
-  await updateDoc(doc(db, COLS.faq, id), { estado: 'publicado', updatedAt: serverTimestamp() });
-  showToast('✅ FAQ publicada', 'success');
-  await cargarFAQ();
+  try {
+    await updateDoc(doc(db, COLS.faq, id), { estado: 'publicado', updatedAt: serverTimestamp() });
+    showToast('✅ FAQ publicada', 'success');
+    await cargarFAQ();
+  } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
 };
 
 window.adminBorradorFAQ = async function(id) {
-  await updateDoc(doc(db, COLS.faq, id), { estado: 'borrador', updatedAt: serverTimestamp() });
-  showToast('📦 FAQ en borrador', 'info');
-  await cargarFAQ();
+  try {
+    await updateDoc(doc(db, COLS.faq, id), { estado: 'borrador', updatedAt: serverTimestamp() });
+    showToast('📦 FAQ en borrador', 'info');
+    await cargarFAQ();
+  } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
 };
 
 window.adminEliminarFAQ = async function(id) {
   if (!confirm('¿Eliminar esta FAQ?')) return;
-  await deleteDoc(doc(db, COLS.faq, id));
-  showToast('🗑 FAQ eliminada', 'info');
-  await cargarFAQ();
+  try {
+    await deleteDoc(doc(db, COLS.faq, id));
+    showToast('🗑 FAQ eliminada', 'info');
+    await cargarFAQ();
+  } catch (err) { showToast(`❌ Error: ${err.message}`, 'error'); }
 };
 
 function openFAQModal(faq = null) {
@@ -890,7 +988,7 @@ async function cargarClientes() {
 
   // 1. Escuchar la colección de CLIENTES en tiempo real
   onSnapshot(collection(db, COLS.clientes), snap => {
-    const rawClientes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const rawClientes = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     const vistos = new Set();
     clientesList = [];
     for (const c of rawClientes) {
@@ -949,7 +1047,7 @@ async function cargarClientes() {
     // 3. Historial de todas las solicitudes
     if (histTbody) {
       onSnapshot(query(collection(db, COLS.solicitudes), orderBy('timestamp', 'desc')), snap => {
-        const todas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const todas = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
         const estadoMap = {
           pendiente:   { cls: 'estado-pendiente',  lbl: '🟡 Pendiente' },
@@ -1213,7 +1311,7 @@ async function cargarTecnicos() {
   if (!tbody) return;
 
   onSnapshot(collection(db, COLS.tecnicos), async snap => {
-    const rawDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const rawDocs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
     // Limpiar documento duplicado en Firestore si existe
     const superDocs = rawDocs.filter(d => isSuperAdminIdentifier(d.id) || isSuperAdminIdentifier(d.cedula) || isSuperAdminIdentifier(d.email));

@@ -20,7 +20,8 @@ import {
   orderBy,
   limit,
   serverTimestamp,
-  setDoc
+  setDoc,
+  deleteField
 } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import {
   getAuth,
@@ -76,7 +77,7 @@ export {
   db, auth,
   collection, doc,
   getDocs, getDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, limit, serverTimestamp, setDoc,
+  onSnapshot, query, where, orderBy, limit, serverTimestamp, setDoc, deleteField,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -98,43 +99,12 @@ export async function getServiciosPublicados() {
       where('estado', '==', 'publicado')
     );
     const snap = await getDocs(q);
-    let results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    let results = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
-    // También incorporar servicios agregados por técnicos activos si existen
-    try {
-      const qTec = query(collection(db, COLS.tecnicos), where('estado', '==', 'activo'));
-      const snapTec = await getDocs(qTec);
-      snapTec.docs.forEach(d => {
-        const tec = d.data();
-        if (tec.servicios && Array.isArray(tec.servicios)) {
-          tec.servicios.forEach((ts, idx) => {
-            if (ts && ts.estado !== 'borrador' && ts.estado !== 'inactivo') {
-              results.push({
-                id: ts.id || `tec_${d.id}_${idx}`,
-                nombre: ts.nombre || ts.titulo || 'Servicio Técnico Especializado',
-                categoria: ts.categoria || 'soporte',
-                emoji: ts.emoji || '⚡',
-                descripcion: ts.descripcion || `Especialidad ofrecida por ${tec.nombre || 'Técnico IT'} (${tec.zona || 'Venezuela'})`,
-                precio: Number(ts.precio) || 15,
-                moneda: ts.moneda || 'USD',
-                estado: 'publicado',
-                popular: !!ts.popular,
-                tecnicoId: d.id,
-                tecnicoNombre: tec.nombre
-              });
-            }
-          });
-        }
-      });
-    } catch (_) {}
-
-    if (!results.length) {
-      results = SERVICIOS_DEFAULT.filter(s => s.estado === 'publicado');
-    }
-
+    // Solo mostrar los servicios y precios oficiales configurados por el Administrador en COLS.servicios
     results.sort((a, b) => {
-      if (a.categoria < b.categoria) return -1;
-      if (a.categoria > b.categoria) return 1;
+      if ((a.categoria || '') < (b.categoria || '')) return -1;
+      if ((a.categoria || '') > (b.categoria || '')) return 1;
       return (a.nombre || '').localeCompare(b.nombre || '');
     });
     return results;
@@ -147,7 +117,7 @@ export async function getServiciosPublicados() {
 /** Obtiene todos los servicios (admin) */
 export async function getTodosServicios() {
   const snap = await getDocs(collection(db, COLS.servicios));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }));
 }
 
 /** Guarda o publica un nuevo servicio en Firestore */
@@ -189,7 +159,7 @@ export async function guardarCliente(uid, datos) {
 /** Obtiene el perfil de un cliente */
 export async function getCliente(uid) {
   const snap = await getDoc(doc(db, COLS.clientes, uid));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  return snap.exists() ? { ...snap.data(), id: snap.id } : null;
 }
 
 /** Busca si un número de WhatsApp ya tiene cuenta registrada */
@@ -211,7 +181,7 @@ export async function getClienteByWA(wa) {
   try {
     const q1 = query(collection(db, COLS.clientes), where('whatsapp', 'in', candidates.slice(0, 10)));
     const s1 = await getDocs(q1);
-    if (!s1.empty) return { id: s1.docs[0].id, ...s1.docs[0].data() };
+    if (!s1.empty) return { ...s1.docs[0].data(), id: s1.docs[0].id };
 
     // Fallback scan
     const all = await getDocs(collection(db, COLS.clientes));
@@ -219,7 +189,7 @@ export async function getClienteByWA(wa) {
       const data = d.data();
       const docWA = String(data.whatsapp || '').replace(/[^0-9]/g, '');
       if (docWA && (docWA === digits || (alt && docWA === alt))) {
-        return { id: d.id, ...data };
+        return { ...data, id: d.id };
       }
     }
   } catch (err) {
@@ -255,7 +225,7 @@ export async function getClienteByCedula(cedula) {
     const directSnaps = await Promise.allSettled(directPromises);
     for (const res of directSnaps) {
       if (res.status === 'fulfilled' && res.value && res.value.exists()) {
-        return { id: res.value.id, ...res.value.data() };
+        return { ...res.value.data(), id: res.value.id };
       }
     }
 
@@ -269,7 +239,7 @@ export async function getClienteByCedula(cedula) {
     const querySnaps = await Promise.allSettled(queryPromises);
     for (const res of querySnaps) {
       if (res.status === 'fulfilled' && res.value && !res.value.empty) {
-        return { id: res.value.docs[0].id, ...res.value.docs[0].data() };
+        return { ...res.value.docs[0].data(), id: res.value.docs[0].id };
       }
     }
 
@@ -281,7 +251,7 @@ export async function getClienteByCedula(cedula) {
       const docCedNum = String(data.cedulaNum || '').replace(/[^0-9]/g, '');
       const docId = String(d.id || '').toUpperCase().replace(/[^0-9]/g, '');
       if (numOnly && (docCed === numOnly || docCedNum === numOnly || docId === numOnly)) {
-        return { id: d.id, ...data };
+        return { ...data, id: d.id };
       }
     }
   } catch (err) {
@@ -293,7 +263,7 @@ export async function getClienteByCedula(cedula) {
 /** Obtiene todos los clientes registrados (para el administrador) */
 export async function getTodosClientes() {
   const snap = await getDocs(collection(db, COLS.clientes));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }));
 }
 
 /** Elimina un cliente de Firestore (Admin) */
@@ -316,7 +286,7 @@ export async function sha256(str) {
 export async function loginClienteByHash(wa, hash) {
   const q = query(collection(db, COLS.clientes), where('whatsapp', '==', wa), where('passwordHash', '==', hash));
   const snap = await getDocs(q);
-  return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+  return snap.empty ? null : { ...snap.docs[0].data(), id: snap.docs[0].id };
 }
 
 /** Admin: restablece la contraseña guardando el nuevo hash en Firestore */
@@ -338,7 +308,7 @@ export async function getFAQsPublicadas() {
     where('estado', '==', 'publicado')
   );
   const snap = await getDocs(q);
-  const results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const results = snap.docs.map(d => ({ ...d.data(), id: d.id }));
   results.sort((a, b) => (a.orden || 0) - (b.orden || 0));
   return results;
 }
@@ -414,22 +384,11 @@ export const SERVICIOS_DEFAULT = [
     precio: 20, moneda: 'USD', estado: 'publicado', popular: false }
 ];
 
-/** Inicializa Firestore con datos predeterminados si está vacío */
+/** Inicializa datos base de Super Admin en Firestore sin re-inyectar servicios por defecto duplicados */
 export async function seedFirestoreIfEmpty() {
   try {
     ensureSuperAdminInFirestore().catch(() => {});
   } catch (_) {}
-  const snap = await getDocs(collection(db, COLS.servicios));
-  if (snap.empty) {
-    console.log('[Seed] Inicializando servicios en Firestore...');
-    for (const servicio of SERVICIOS_DEFAULT) {
-      await addDoc(collection(db, COLS.servicios), {
-        ...servicio,
-        creadoEn: serverTimestamp()
-      });
-    }
-    console.log('[Seed] Servicios inicializados.');
-  }
 }
 
 const FAQS_DEFAULT = [
@@ -439,18 +398,29 @@ const FAQS_DEFAULT = [
   { pregunta: '¿Tienen garantía los servicios?',       respuesta: 'Sí, todos los servicios tienen garantía de 30 días en mano de obra.',                                                     orden: 4, estado: 'publicado' },
 ];
 
+let _seedFaqsPromise = null;
+
 /** Migra las FAQs por defecto a Firestore si la colección está vacía */
 export async function seedFAQsIfEmpty() {
-  const snap = await getDocs(collection(db, COLS.faq));
-  if (snap.empty) {
-    console.log('[Seed] Inicializando FAQs en Firestore...');
-    for (const faq of FAQS_DEFAULT) {
-      await addDoc(collection(db, COLS.faq), {
-        ...faq,
-        creadoEn: serverTimestamp()
-      });
+  if (_seedFaqsPromise) return _seedFaqsPromise;
+  _seedFaqsPromise = (async () => {
+    const snap = await getDocs(collection(db, COLS.faq));
+    if (snap.empty) {
+      console.log('[Seed] Inicializando FAQs en Firestore...');
+      for (let i = 0; i < FAQS_DEFAULT.length; i++) {
+        const faq = FAQS_DEFAULT[i];
+        await setDoc(doc(db, COLS.faq, `faq-default-${i + 1}`), {
+          ...faq,
+          creadoEn: serverTimestamp()
+        }, { merge: true });
+      }
+      console.log('[Seed] FAQs inicializadas.');
     }
-    console.log('[Seed] FAQs inicializadas.');
+  })();
+  try {
+    return await _seedFaqsPromise;
+  } finally {
+    _seedFaqsPromise = null;
   }
 }
 
@@ -473,7 +443,7 @@ export async function guardarValoracion(datos) {
 /** Obtiene todas las valoraciones (admin) */
 export async function getValoraciones() {
   const snap = await getDocs(collection(db, COLS.valoraciones));
-  const results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const results = snap.docs.map(d => ({ ...d.data(), id: d.id }));
   results.sort((a, b) => {
     const ta = a.timestamp?.seconds || 0;
     const tb = b.timestamp?.seconds || 0;
@@ -489,7 +459,7 @@ export async function getSolicitudesByWhatsApp(whatsapp) {
     where('whatsapp', '==', whatsapp)
   );
   const snap = await getDocs(q);
-  const results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const results = snap.docs.map(d => ({ ...d.data(), id: d.id }));
   results.sort((a, b) => {
     const ta = a.timestamp?.seconds || 0;
     const tb = b.timestamp?.seconds || 0;
@@ -505,7 +475,7 @@ export async function getValoracionBySolicitud(solicitudId) {
     where('solicitudId', '==', solicitudId)
   );
   const snap = await getDocs(q);
-  return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+  return snap.empty ? null : { ...snap.docs[0].data(), id: snap.docs[0].id };
 }
 
 // ── Helpers para Gestión de Técnicos ─────────────────────────
@@ -612,12 +582,12 @@ export async function getTecnico(uid) {
   if (isSuperAdminIdentifier(uid)) {
     try {
       const snap = await getDoc(doc(db, COLS.tecnicos, uid));
-      if (snap.exists()) return { id: snap.id, ...snap.data() };
+      if (snap.exists()) return { ...snap.data(), id: snap.id };
     } catch (_) {}
     return { ...SUPER_ADMIN_DATA };
   }
   const snap = await getDoc(doc(db, COLS.tecnicos, uid));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  return snap.exists() ? { ...snap.data(), id: snap.id } : null;
 }
 
 /** Busca si un número de WhatsApp ya tiene cuenta de técnico */
@@ -630,7 +600,7 @@ export async function getTecnicoByWA(wa) {
   if (digits === '04242964339' || digits === '584242964339' || digits === '4242964339') {
     try {
       const snap = await getDoc(doc(db, COLS.tecnicos, '12832779'));
-      if (snap.exists()) return { id: snap.id, ...snap.data() };
+      if (snap.exists()) return { ...snap.data(), id: snap.id };
     } catch (_) {}
     return { ...SUPER_ADMIN_DATA };
   }
@@ -647,7 +617,7 @@ export async function getTecnicoByWA(wa) {
   try {
     const q1 = query(collection(db, COLS.tecnicos), where('whatsapp', 'in', candidates.slice(0, 10)));
     const s1 = await getDocs(q1);
-    if (!s1.empty) return { id: s1.docs[0].id, ...s1.docs[0].data() };
+    if (!s1.empty) return { ...s1.docs[0].data(), id: s1.docs[0].id };
 
     // Fallback scan
     const all = await getDocs(collection(db, COLS.tecnicos));
@@ -655,7 +625,7 @@ export async function getTecnicoByWA(wa) {
       const data = d.data();
       const docWA = String(data.whatsapp || '').replace(/[^0-9]/g, '');
       if (docWA && (docWA === digits || (alt && docWA === alt))) {
-        return { id: d.id, ...data };
+        return { ...data, id: d.id };
       }
     }
   } catch (err) {
@@ -674,7 +644,7 @@ export async function getTecnicoByCedula(cedula) {
   if (numOnly === '12832779' || clean === 'V-12832779' || clean === '12832779' || isSuperAdminIdentifier(cedula)) {
     try {
       const snap = await getDoc(doc(db, COLS.tecnicos, '12832779'));
-      if (snap.exists()) return { id: snap.id, ...snap.data() };
+      if (snap.exists()) return { ...snap.data(), id: snap.id };
     } catch (_) {}
     return { ...SUPER_ADMIN_DATA };
   }
@@ -699,7 +669,7 @@ export async function getTecnicoByCedula(cedula) {
     const directSnaps = await Promise.allSettled(directPromises);
     for (const res of directSnaps) {
       if (res.status === 'fulfilled' && res.value && res.value.exists()) {
-        return { id: res.value.id, ...res.value.data() };
+        return { ...res.value.data(), id: res.value.id };
       }
     }
 
@@ -713,7 +683,7 @@ export async function getTecnicoByCedula(cedula) {
     const querySnaps = await Promise.allSettled(queryPromises);
     for (const res of querySnaps) {
       if (res.status === 'fulfilled' && res.value && !res.value.empty) {
-        return { id: res.value.docs[0].id, ...res.value.docs[0].data() };
+        return { ...res.value.docs[0].data(), id: res.value.docs[0].id };
       }
     }
 
@@ -725,7 +695,7 @@ export async function getTecnicoByCedula(cedula) {
       const docCedNum = String(data.cedulaNum || '').replace(/[^0-9]/g, '');
       const docId = String(d.id || '').toUpperCase().replace(/[^0-9]/g, '');
       if (numOnly && (docCed === numOnly || docCedNum === numOnly || docId === numOnly)) {
-        return { id: d.id, ...data };
+        return { ...data, id: d.id };
       }
     }
   } catch (err) {
@@ -738,7 +708,7 @@ export async function getTecnicoByCedula(cedula) {
 export async function getTodosTecnicos() {
   try {
     const snap = await getDocs(collection(db, COLS.tecnicos));
-    const rawList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const rawList = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
     const vistos = new Set();
     const list = [];
@@ -796,7 +766,7 @@ export async function getSolicitudesPorTecnico(tecnicoId) {
     where('tecnicoAsignadoId', '==', tecnicoId)
   );
   const snap = await getDocs(q);
-  const results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const results = snap.docs.map(d => ({ ...d.data(), id: d.id }));
   results.sort((a, b) => {
     const ta = a.timestamp?.seconds || 0;
     const tb = b.timestamp?.seconds || 0;

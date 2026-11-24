@@ -54,116 +54,6 @@
 <div class="page-wrapper">
   <div class="container-wide" style="padding-top:1rem;padding-bottom:4rem">
 
-<!-- ── Login standalone (sin dependencias de módulos) ──────── -->
-<script>
-(function() {
-  'use strict';
-  const LOCAL_KEY = 'infovzla_local_admin';
-  const PASS_KEY  = 'infovzla_admin_hash';
-
-  async function sha256(txt) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-  }
-
-  function mostrarPanel() {
-    var d = document.getElementById('admin-access-denied');
-    var p = document.getElementById('admin-panel');
-    if (d) d.style.display = 'none';
-    if (p) p.classList.remove('hidden');
-    if (window._initAdminPanel) window._initAdminPanel();
-  }
-
-  // Auto-login si ya hay sesión guardada
-  if (localStorage.getItem(LOCAL_KEY) === '1') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', mostrarPanel);
-    } else {
-      mostrarPanel();
-    }
-  }
-
-  function attachLoginHandler() {
-    var btn     = document.getElementById('btn-login-admin');
-    var emailEl = document.getElementById('login-email');
-    var passEl  = document.getElementById('login-password');
-    var errorEl = document.getElementById('login-error');
-    if (!btn) return;
-
-    async function doLogin() {
-      var email = emailEl.value.trim();
-      var pass  = passEl.value;
-      if (errorEl) errorEl.textContent = '';
-      if (!email || !pass) { if (errorEl) errorEl.textContent = 'Ingresa cédula/correo y contraseña.'; return; }
-
-      btn.disabled = true;
-      btn.textContent = 'Verificando...';
-
-      try {
-        var clean = email.toLowerCase().trim();
-        var digits = clean.replace(/[^0-9]/g, '');
-        var isSuper = (
-          clean === 'tecnicouzcategui@gmail.com' ||
-          clean === 'admin' ||
-          clean === 'v-12832779' ||
-          clean === 'v12832779' ||
-          digits === '12832779' ||
-          digits === '04242964339' ||
-          digits === '584242964339'
-        );
-
-        if (!isSuper) {
-          if (errorEl) errorEl.textContent = 'Solo el Administrador Principal (Luis Uzcátegui) puede acceder aquí.';
-          return;
-        }
-
-        var hash        = await sha256(pass);
-        var stored      = localStorage.getItem(PASS_KEY);
-        var defaultHash = '5c66770f830c15328d4b29e2aa5d59f42c12cafaeb6977b7faefe240738cf50c';
-        var valid       = (
-          pass === '@Lorella1923@' ||
-          pass === 'qwerty1234' ||
-          hash === defaultHash ||
-          hash === 'c78f87ae21bc7e56e45eb1959bc1f8bb0ff061db1bbe6c8923e99d79494bb027' ||
-          hash === '17f80754644d33ac685b0842a402229adbb43fc9312f7bdf36ba24237a1f1ffb' ||
-          (stored && hash === stored)
-        );
-
-        if (!valid && window._tryFirebaseLogin) {
-          valid = await window._tryFirebaseLogin('tecnicouzcategui@gmail.com', pass).catch(() => false);
-        }
-
-        if (valid) {
-          localStorage.setItem(LOCAL_KEY, '1');
-          localStorage.setItem('infovzla_user_role', 'admin');
-          localStorage.setItem('infovzla_user_cedula', 'V-12832779');
-          localStorage.setItem('infovzla_user_nombre', 'Luis Uzcátegui');
-          localStorage.setItem('infovzla_wa_number', '04242964339');
-          if (!stored) localStorage.setItem(PASS_KEY, hash);
-          mostrarPanel();
-        } else {
-          if (errorEl) errorEl.textContent = '❌ Contraseña incorrecta.';
-        }
-      } catch(e) {
-        if (errorEl) errorEl.textContent = 'Error: ' + (e.message || e);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '→ Entrar al panel';
-      }
-    }
-
-    btn.addEventListener('click', doLogin);
-    passEl.addEventListener('keydown', function(e) { if (e.key === 'Enter') doLogin(); });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attachLoginHandler);
-  } else {
-    attachLoginHandler();
-  }
-})();
-</script>
-
     <!-- ── Acceso denegado ──────────────────────────────────── -->
 
     <div id="admin-access-denied" style="display:flex;justify-content:center;align-items:center;min-height:70vh">
@@ -316,7 +206,10 @@
       <div id="tab-servicios" class="tab-pane hidden">
         <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem">
           <h2 style="font-size:1.1rem;font-weight:700">Catálogo de Servicios</h2>
-          <button class="btn btn-primary btn-sm" onclick="adminNuevoServicio()">➕ Nuevo Servicio</button>
+          <div class="flex gap-2" style="flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" style="background:#742a2a;color:#feb2b2;border:1px solid rgba(252,129,129,0.35)" onclick="adminLimpiarDuplicadosServicios()">🧹 Limpiar Duplicados</button>
+            <button class="btn btn-primary btn-sm" onclick="adminNuevoServicio()">➕ Nuevo Servicio</button>
+          </div>
         </div>
         <div class="table-wrapper" style="overflow-x:auto">
           <table>
@@ -747,7 +640,10 @@
 
     try {
       if (isSuperAdminIdentifier(email)) {
-        const isPassValid = await isSuperAdminPassword(pass);
+        let isPassValid = await isSuperAdminPassword(pass);
+        if (!isPassValid) {
+          isPassValid = await loginEmail('tecnicouzcategui@gmail.com', pass).then(() => true).catch(() => false);
+        }
         if (isPassValid) {
           await loginAsSuperAdmin(pass);
           const p = document.getElementById('admin-panel');
@@ -836,17 +732,21 @@
 
   async function updateStats() {
     try {
-      const { collection: col, query: q, getDocs: gd, where: wh, orderBy: ob } = await import('./firebase.js');
+      const { collection: col, getDocs: gd } = await import('./firebase.js');
       // stats servicios
       const srvSnap = await gd(col(db, 'servicios'));
       const all = srvSnap.docs.map(d => d.data());
-      document.getElementById('stat-servicios').textContent = all.filter(s => s.estado === 'publicado').length;
-      document.getElementById('stat-borradores').textContent = all.filter(s => s.estado === 'borrador').length;
+      const statSrvEl = document.getElementById('stat-servicios');
+      if (statSrvEl) statSrvEl.textContent = all.filter(s => s.estado === 'publicado').length;
+      const statBorEl = document.getElementById('stat-borradores');
+      if (statBorEl) statBorEl.textContent = all.filter(s => s.estado === 'borrador').length;
 
       const solSnap = await gd(col(db, 'solicitudes'));
       const allSol = solSnap.docs.map(d => d.data());
-      document.getElementById('stat-solicitudes').textContent = allSol.length;
-      document.getElementById('stat-pendientes').textContent = allSol.filter(s => !s.leida).length;
+      const statSolEl = document.getElementById('stat-solicitudes');
+      if (statSolEl) statSolEl.textContent = allSol.length;
+      const statPendEl = document.getElementById('stat-pendientes');
+      if (statPendEl) statPendEl.textContent = allSol.filter(s => !s.leida).length;
 
       const tecSnap = await gd(col(db, 'tecnicos'));
       const allTec = tecSnap.docs.map(d => d.data());

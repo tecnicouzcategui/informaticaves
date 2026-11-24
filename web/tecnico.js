@@ -531,7 +531,7 @@ function listenAssignedJobs(tecnicoId) {
   const q = query(collection(db, 'solicitudes'));
 
   unsubscribeJobs = onSnapshot(q, (snapshot) => {
-    assignedJobs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    assignedJobs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
     // Ordenar por fecha descendente
     assignedJobs.sort((a, b) => {
       const ta = a.timestamp?.seconds || (a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0);
@@ -836,7 +836,7 @@ async function abrirModalAsignar(jobId, ticketTitle) {
 
   try {
     const snap = await getDocs(collection(db, 'tecnicos'));
-    const rawTecs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const rawTecs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
     const vistos = new Set();
     let tecs = [];
