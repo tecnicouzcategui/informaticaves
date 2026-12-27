@@ -98,6 +98,11 @@ function initTabs() {
       setActiveTab(tab);
     });
   });
+  const urlTab = new URLSearchParams(window.location.search).get('tab');
+  const validTabs = ['solicitudes', 'facturas', 'tecnicos', 'servicios', 'clientes', 'faq', 'config'];
+  if (urlTab && validTabs.includes(urlTab)) {
+    activeTab = urlTab;
+  }
   // Inicializar visibilidad en el tab activo
   setActiveTab(activeTab);
 }

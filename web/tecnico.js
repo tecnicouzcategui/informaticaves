@@ -18,6 +18,7 @@ import {
 import { playCaseTakenSound, playStatusChangeSound } from './sound-effects.js';
 
 let currentTecnico = null;
+let allSolicitudesRaw = [];
 let assignedJobs   = [];
 let currentFilter  = 'todos';
 let unsubscribeJobs = null;
@@ -531,13 +532,20 @@ function listenAssignedJobs(tecnicoId) {
   const q = query(collection(db, 'solicitudes'));
 
   unsubscribeJobs = onSnapshot(q, (snapshot) => {
-    assignedJobs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+    allSolicitudesRaw = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+    assignedJobs = allSolicitudesRaw.filter(j => j.tipoRegistro !== 'factura_directa');
     // Ordenar por fecha descendente
     assignedJobs.sort((a, b) => {
       const ta = a.timestamp?.seconds || (a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0);
       const tb = b.timestamp?.seconds || (b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0);
       return tb - ta;
     });
+
+    const facBar = document.getElementById('tec-facturacion-bar');
+    if (facBar) {
+      const showFac = !!(isAdmin || isSuperAdminIdentifier(currentTecnico?.id || currentTecnico?.cedula || currentTecnico?.email));
+      facBar.style.display = showFac ? 'inline-flex' : 'none';
+    }
 
     updateKPIs();
     renderJobs();
@@ -729,6 +737,12 @@ function renderJobs() {
             <button type="button" class="btn btn-secondary btn-sm btn-update-status" data-id="${job.id}" data-estado="${estado}" data-nota="${encodeURIComponent(job.notaTecnica || '')}" data-title="${job.servicio || 'Servicio'}">
               📝 Registrar Avance / Reporte
             </button>
+
+            ${estado !== 'cancelado' ? `
+              <button type="button" class="btn btn-sm btn-emitir-factura-tec" data-id="${job.id}" style="background:${job.facturaNumero ? 'rgba(34,211,238,0.16)' : 'rgba(16,185,129,0.18)'}; border:1px solid ${job.facturaNumero ? 'rgba(34,211,238,0.5)' : 'rgba(16,185,129,0.5)'}; color:${job.facturaNumero ? '#22d3ee' : '#6ee7b7'}; font-weight:700; font-size:0.78rem; padding:0.45rem 0.85rem; border-radius:6px; cursor:pointer;">
+                ${job.facturaNumero ? `🧾 Ver Factura (${escapeHtml(job.facturaNumero)})` : '📄 Emitir Factura'}
+              </button>
+            ` : ''}
           </div>
 
           <!-- Acciones Rápidas de Estado -->
@@ -790,6 +804,57 @@ function renderJobs() {
       await quickUpdateStatus(id, estado);
     });
   });
+
+  container.querySelectorAll('.btn-emitir-factura-tec').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = e.currentTarget.dataset.id;
+      await emitirFacturaDesdeTecnico(id);
+    });
+  });
+}
+
+// ── Emitir y Enviar Factura desde Panel Técnico ──────────────
+async function emitirFacturaDesdeTecnico(jobId) {
+  const job = allSolicitudesRaw.find(j => j.id === jobId);
+  if (!job) return showToast('No se encontró la solicitud.', 'error');
+
+  try {
+    let numero = job.facturaNumero;
+    let correlativo = job.facturaCorrelativo;
+
+    const workDate = job.estadoCasoUpdatedAt?.toDate?.() || job.timestamp?.toDate?.() || new Date();
+    const dd = String(workDate.getDate()).padStart(2, '0');
+    const mm = String(workDate.getMonth() + 1).padStart(2, '0');
+    const yyyy = workDate.getFullYear();
+    const fechaCompact = `${dd}${mm}${yyyy}`;
+    const fechaSlash = `${dd}/${mm}/${yyyy}`;
+    const fechaIso = `${yyyy}-${mm}-${dd}`;
+
+    if (!numero || !correlativo) {
+      let maxSeq = 0;
+      for (const d of allSolicitudesRaw) {
+        const seq = parseInt(d?.facturaCorrelativo, 10);
+        if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+      }
+      correlativo = maxSeq + 1;
+      numero = `${String(correlativo).padStart(4, '0')}-${fechaCompact}`;
+    }
+
+    await updateDoc(doc(db, 'solicitudes', jobId), {
+      facturaCorrelativo: correlativo,
+      facturaNumero: numero,
+      facturaFechaSlash: job.facturaFechaSlash || fechaSlash,
+      facturaFechaIso: job.facturaFechaIso || fechaIso,
+      facturaEmitida: true,
+      facturaEmitidaEn: serverTimestamp()
+    });
+
+    showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
+    window.open(`factura.html?id=${encodeURIComponent(jobId)}`, '_blank');
+  } catch (err) {
+    console.error('Error emitiendo factura:', err);
+    showToast('Error al emitir factura: ' + err.message, 'error');
+  }
 }
 
 // ── Tomar Solicitud (Asignación Directa al Administrador/Técnico) ──
