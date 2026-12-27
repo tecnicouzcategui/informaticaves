@@ -1,7 +1,7 @@
 // ============================================================
 // sw.js — Service Worker PWA (Network-first, JS always fresh)
 // ============================================================
-const CACHE_NAME = 'informaticosvenezuela-cache-v66';
+const CACHE_NAME = 'informaticosvenezuela-cache-v67';
 // Solo cachear assets estáticos (imágenes, íconos, CSS)
 // Los archivos .js, .css y .html siempre se buscan en la red primero
 const STATIC_ASSETS = [
@@ -43,7 +43,7 @@ self.addEventListener('fetch', event => {
   // Solo si la red falla, se sirve desde caché (offline fallback)
   if (url.endsWith('.js') || url.endsWith('.html') || url.endsWith('.css') || url.includes('.html?') || url.includes('.css?') || url.includes('.js?')) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then(res => {
           // Actualizar caché con la versión nueva
           const resClone = res.clone();

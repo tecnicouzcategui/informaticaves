@@ -700,7 +700,7 @@
     navigator.serviceWorker.register(swPath).catch(console.warn);
   }
 
-  import { initAdmin } from './admin.js';
+  import { initAdmin } from './admin.js?v=67';
   import { loginGoogle, loginEmail, logout, currentUser, onAuthChange, forceAdmin, isSuperAdminIdentifier, isSuperAdminPassword, loginAsSuperAdmin } from './auth.js';
   import { db, collection, query, orderBy, getDocs, where } from './firebase.js';
 
@@ -842,11 +842,15 @@
       if (statBorEl) statBorEl.textContent = all.filter(s => s.estado === 'borrador').length;
 
       const solSnap = await gd(col(db, 'solicitudes'));
-      const allSol = solSnap.docs.map(d => d.data());
+      const allDocs = solSnap.docs.map(d => d.data());
+      const allSol = allDocs.filter(s => s.tipoRegistro !== 'factura_directa');
+      const allFac = allDocs.filter(s => s.facturaNumero || s.facturaEmitida || s.tipoRegistro === 'factura_directa');
       const statSolEl = document.getElementById('stat-solicitudes');
       if (statSolEl) statSolEl.textContent = allSol.length;
       const statPendEl = document.getElementById('stat-pendientes');
       if (statPendEl) statPendEl.textContent = allSol.filter(s => !s.leida).length;
+      const statFacEl = document.getElementById('stat-facturas');
+      if (statFacEl) statFacEl.textContent = allFac.length;
 
       const tecSnap = await gd(col(db, 'tecnicos'));
       const allTec = tecSnap.docs.map(d => d.data());
