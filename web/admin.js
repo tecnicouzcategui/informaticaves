@@ -412,8 +412,84 @@ window.closeServicioModal = function() {
 // ════════════════════════════════════════════════════════════
 // SOLICITUDES + NOTIFICACIONES (lógica unificada)
 // ════════════════════════════════════════════════════════════
+let allDocsList = [];
 let solicitudesList = [];
+let facturasList = [];
 let solicitudesInitialLoad = true;
+
+function formatFechaFactura(dateObj) {
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return { compact: `${dd}${mm}${yyyy}`, slash: `${dd}/${mm}/${yyyy}`, iso: `${yyyy}-${mm}-${dd}` };
+}
+
+function getNextFacturaCorrelativo() {
+  let maxSeq = 0;
+  for (const d of allDocsList) {
+    const seq = parseInt(d?.facturaCorrelativo, 10);
+    if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+  }
+  return maxSeq + 1;
+}
+
+function normalizeWhatsAppVE(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0') && digits.length === 11) return '58' + digits.slice(1);
+  if (digits.length === 10 && digits.startsWith('4')) return '58' + digits;
+  return digits;
+}
+
+function renderTablaFacturas() {
+  const tbody = document.getElementById('facturas-tbody');
+  const statEl = document.getElementById('stat-facturas');
+  if (statEl) statEl.textContent = facturasList.length;
+  if (!tbody) return;
+
+  if (!facturasList.length) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align:center;padding:2.5rem;color:var(--text-dim)">
+          Aún no hay facturas emitidas.
+          <div style="margin-top:0.75rem">
+            <button class="btn btn-primary btn-sm" onclick="window.abrirModalNuevaFactura()">➕ Emitir Primera Factura</button>
+          </div>
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = facturasList.map(f => {
+    const isDirect = f.tipoRegistro === 'factura_directa';
+    const origenBadge = isDirect
+      ? `<span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:0.72rem;white-space:nowrap;">🧾 Externo</span>`
+      : `<span class="badge" style="background:rgba(104,211,145,0.15);color:#68d391;border:1px solid rgba(104,211,145,0.35);font-size:0.72rem;white-space:nowrap;">🌐 Web</span>`;
+    const numStr = f.facturaNumero || 'Pendiente';
+    const fechaStr = f.facturaFechaSlash || f.timestamp?.toDate?.()?.toLocaleDateString('es-VE') || '—';
+    const montoNum = parseFloat(String(f.precio ?? 0).replace(/[^0-9.,-]/g, '').replace(',', '.')) || 0;
+    const montoStr = `$ ${montoNum.toFixed(2).replace('.', ',')}`;
+    const hasWa = !!String(f.whatsapp || '').replace(/[^0-9]/g, '');
+
+    return `
+      <tr>
+        <td><code style="color:#22d3ee;font-weight:700;font-size:0.82rem;white-space:nowrap;">${escapeHtml(numStr)}</code></td>
+        <td style="color:var(--text-muted);font-size:0.82rem;white-space:nowrap;">${escapeHtml(fechaStr)}</td>
+        <td>${origenBadge}</td>
+        <td style="color:var(--text);font-weight:600">${escapeHtml(f.nombre || '—')}</td>
+        <td style="color:var(--text-muted);font-family:monospace;font-size:0.8rem">${escapeHtml(f.rif || f.cedula || '—')}</td>
+        <td style="color:var(--text-muted)">${escapeHtml(f.servicio || '—')}</td>
+        <td style="font-family:'Fira Code',monospace;color:var(--green);font-weight:700;white-space:nowrap;">${montoStr}</td>
+        <td>
+          <div class="flex gap-1" style="flex-wrap:nowrap;">
+            <a class="btn btn-sm btn-secondary" href="factura.html?id=${encodeURIComponent(f.id)}" target="_blank">📄 Ver / PDF</a>
+            ${hasWa ? `<button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="window.enviarFacturaWhatsApp('${escapeHtml(f.id)}')" title="Enviar enlace por WhatsApp">💬</button>` : ''}
+            ${isDirect ? `<button class="btn btn-sm btn-danger" onclick="window.eliminarFacturaDirecta('${escapeHtml(f.id)}')" title="Eliminar factura externa">🗑</button>` : ''}
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+}
 
 async function cargarSolicitudes() {
   const tbody = document.getElementById('solicitudes-tbody');
@@ -429,7 +505,14 @@ async function cargarSolicitudes() {
     // ── La detección de nuevas solicitudes (audio y notificaciones) fue movida a admin-notifications.js ──
     solicitudesInitialLoad = false;
 
-    solicitudesList = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    allDocsList = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    solicitudesList = allDocsList.filter(s => s.tipoRegistro !== 'factura_directa');
+    facturasList = allDocsList
+      .filter(s => s.facturaNumero || s.facturaEmitida || s.tipoRegistro === 'factura_directa')
+      .sort((a, b) => (parseInt(b.facturaCorrelativo, 10) || 0) - (parseInt(a.facturaCorrelativo, 10) || 0));
+
+    renderTablaFacturas();
+
     const statSolEl = document.getElementById('stat-solicitudes');
     if (statSolEl) statSolEl.textContent = solicitudesList.length;
     const statPendEl = document.getElementById('stat-pendientes');
@@ -481,7 +564,10 @@ async function cargarSolicitudes() {
           <td>${urgEmoji}</td>
           <td style="color:var(--text);font-weight:${s.leida ? '400' : '700'}">${escapeHtml(s.nombre)}</td>
           <td><a href="https://wa.me/${sanitizeNum(s.whatsapp)}" target="_blank" style="color:var(--green)">${escapeHtml(s.whatsapp)}</a></td>
-          <td style="color:var(--text-muted)"><code style="color:var(--blue);font-weight:700;font-size:0.75rem;margin-right:0.3rem;">${escapeHtml(s.correlativo || ('#' + s.id.substring(0,6)))}</code> ${escapeHtml(s.servicio)}</td>
+          <td style="color:var(--text-muted)">
+            <code style="color:var(--blue);font-weight:700;font-size:0.75rem;margin-right:0.3rem;">${escapeHtml(s.correlativo || ('#' + s.id.substring(0,6)))}</code> ${escapeHtml(s.servicio)}
+            ${s.facturaEmitida || s.facturaNumero ? `<div style="margin-top:0.2rem;"><span class="badge" style="background:rgba(34,211,238,0.12);color:#22d3ee;border:1px solid rgba(34,211,238,0.35);font-size:0.68rem;">🧾 ${escapeHtml(s.facturaNumero || 'Facturada')}</span></div>` : ''}
+          </td>
           <td>${tecCell}</td>
           <td>${estadoChip(estadoActual)}</td>
           <td style="color:var(--text-dim);font-size:0.8rem">${fecha}</td>
@@ -520,22 +606,25 @@ window.borrarTodasSolicitudes = async function() {
   try {
     const { getValoracionBySolicitud } = await import('./firebase.js');
 
-    // Verificar cuáles tienen valoración (PROTEGIDAS) vs cuáles se pueden borrar
+    // Verificar cuáles tienen valoración o factura emitida (PROTEGIDAS) vs cuáles se pueden borrar
     const checks = await Promise.all(
-      solicitudesList.map(async s => ({ s, valorada: !!(await getValoracionBySolicitud(s.id)) }))
+      solicitudesList.map(async s => ({
+        s,
+        protegida: !!(s.facturaEmitida || s.facturaNumero || s.tipoRegistro === 'factura_directa' || await getValoracionBySolicitud(s.id))
+      }))
     );
 
-    const protegidas = checks.filter(c => c.valorada);
-    const borrables  = checks.filter(c => !c.valorada);
+    const protegidas = checks.filter(c => c.protegida);
+    const borrables  = checks.filter(c => !c.protegida);
 
     if (!borrables.length) {
-      showToast(`🔒 Todas las solicitudes están protegidas (ya fueron valoradas). No se borró nada.`, 'info');
+      showToast(`🔒 Todas las solicitudes están protegidas (valoradas o facturadas). No se borró nada.`, 'info');
       if (btn) btn.innerHTML = '🧹 Borrar Todas';
       return;
     }
 
     if (protegidas.length > 0) {
-      showToast(`⚠️ ${protegidas.length} solicitud(es) protegida(s) no se borrarán (ya valoradas).`, 'info');
+      showToast(`⚠️ ${protegidas.length} solicitud(es) protegida(s) no se borrarán (valoradas o facturadas).`, 'info');
     }
 
     const promesas = borrables.map(c => deleteDoc(doc(db, COLS.solicitudes, c.s.id)));
@@ -591,11 +680,15 @@ window.verDetalles = function(id) {
   `;
 
   const btnFactura = document.getElementById('btn-factura');
-  if (s.estadoCaso === 'finalizado') {
-    btnFactura.classList.remove('hidden');
-    btnFactura.href = `factura.html?id=${id}`;
-  } else {
-    btnFactura.classList.add('hidden');
+  if (btnFactura) {
+    if (s.estadoCaso === 'cancelado' && !s.facturaEmitida) {
+      btnFactura.classList.add('hidden');
+    } else {
+      btnFactura.classList.remove('hidden');
+      btnFactura.textContent = s.facturaNumero
+        ? `📄 Ver Factura (${s.facturaNumero})`
+        : '📄 Emitir y Enviar Factura';
+    }
   }
 
   // Verificar si ya fue valorado → bloquear todo
@@ -626,8 +719,12 @@ window.verDetalles = function(id) {
         ${valoracion.comentario ? `<div style="margin-top:0.5rem;background:rgba(0,0,0,0.2);border-radius:6px;padding:0.5rem;font-size:0.85rem;color:var(--text-dim);">"${escapeHtml(valoracion.comentario)}"</div>` : ''}
       `;
       sello.style.display = 'block';
-      btnFactura.classList.remove('hidden');
-      btnFactura.href = `factura.html?id=${id}`;
+      if (btnFactura) {
+        btnFactura.classList.remove('hidden');
+        btnFactura.textContent = s.facturaNumero
+          ? `📄 Ver Factura (${s.facturaNumero})`
+          : '📄 Emitir y Enviar Factura';
+      }
     } else {
       // No valorado → permitir cambios
       if (estadoSection) estadoSection.style.display = '';
@@ -637,6 +734,218 @@ window.verDetalles = function(id) {
   }).catch(console.error);
 
   modal.classList.add('open');
+};
+
+window.emitirYEnviarFactura = async function(id) {
+  if (!id) return;
+  const s = solicitudesList.find(x => x.id === id) || allDocsList.find(x => x.id === id);
+  if (!s) return showToast('No se encontró la solicitud', 'error');
+
+  const btn = document.getElementById('btn-factura');
+  if (btn) btn.disabled = true;
+
+  try {
+    let numero = s.facturaNumero;
+    let correlativo = s.facturaCorrelativo;
+    const workDate = s.estadoCasoUpdatedAt?.toDate?.() || s.timestamp?.toDate?.() || new Date();
+    const dParts = formatFechaFactura(workDate);
+
+    if (!numero || !correlativo) {
+      correlativo = getNextFacturaCorrelativo();
+      numero = `${String(correlativo).padStart(4, '0')}-${dParts.compact}`;
+    }
+
+    await updateDoc(doc(db, COLS.solicitudes, id), {
+      facturaCorrelativo: correlativo,
+      facturaNumero: numero,
+      facturaFechaSlash: s.facturaFechaSlash || dParts.slash,
+      facturaFechaIso: s.facturaFechaIso || dParts.iso,
+      facturaEmitida: true,
+      facturaEmitidaEn: serverTimestamp()
+    });
+
+    showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
+    window.open(`factura.html?id=${encodeURIComponent(id)}`, '_blank');
+  } catch (err) {
+    showToast(`❌ Error al emitir factura: ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+// ── Facturas Directas (Clientes Externos) ─────────────────────
+let facModalItems = [];
+
+function renderFacModalItems() {
+  const container = document.getElementById('fac-items-list');
+  if (!container) return;
+  container.innerHTML = facModalItems.map((it, i) => `
+    <div style="background:rgba(0,0,0,0.22);border:1px solid var(--border);border-radius:8px;padding:0.65rem;display:grid;grid-template-columns:1fr 70px 100px auto;gap:0.5rem;align-items:start;">
+      <div style="display:flex;flex-direction:column;gap:0.35rem">
+        <input type="text" class="form-input" style="padding:0.4rem 0.6rem;font-size:0.84rem" placeholder="Servicio / Trabajo *" value="${escapeHtml(it.titulo)}" oninput="window.updateFacItem(${i}, 'titulo', this.value)">
+        <input type="text" class="form-input" style="padding:0.35rem 0.6rem;font-size:0.78rem;color:var(--text-muted)" placeholder="Detalle breve (opcional)" value="${escapeHtml(it.desc)}" oninput="window.updateFacItem(${i}, 'desc', this.value)">
+      </div>
+      <input type="number" class="form-input" style="padding:0.4rem;font-size:0.84rem;text-align:center" min="1" step="1" value="${escapeHtml(it.cant)}" title="Cantidad" oninput="window.updateFacItem(${i}, 'cant', this.value)">
+      <input type="number" class="form-input" style="padding:0.4rem;font-size:0.84rem;text-align:right" min="0" step="0.01" value="${escapeHtml(it.precio)}" title="Precio Unitario USD" oninput="window.updateFacItem(${i}, 'precio', this.value)">
+      ${facModalItems.length > 1
+        ? `<button type="button" class="btn btn-sm btn-danger" style="padding:0.4rem 0.55rem" onclick="window.removeFacItem(${i})">✕</button>`
+        : `<span></span>`}
+    </div>
+  `).join('');
+  actualizarTotalFacModal();
+}
+
+function actualizarTotalFacModal() {
+  const total = facModalItems.reduce((sum, it) => sum + (parseFloat(it.cant) || 0) * (parseFloat(it.precio) || 0), 0);
+  const el = document.getElementById('fac-modal-total');
+  if (el) el.textContent = `Total: $ ${total.toFixed(2).replace('.', ',')}`;
+}
+
+window.updateFacItem = function(idx, field, val) {
+  if (!facModalItems[idx]) return;
+  facModalItems[idx][field] = (field === 'cant' || field === 'precio') ? (parseFloat(val) || 0) : val;
+  actualizarTotalFacModal();
+};
+
+window.agregarItemFacturaModal = function() {
+  facModalItems.push({ titulo: '', desc: '', cant: 1, precio: 0 });
+  renderFacModalItems();
+};
+
+window.removeFacItem = function(idx) {
+  if (facModalItems.length <= 1) return;
+  facModalItems.splice(idx, 1);
+  renderFacModalItems();
+};
+
+window.actualizarPreviewNumeroFactura = function() {
+  const dateInput = document.getElementById('fac-fecha')?.value;
+  const nextSeq = String(getNextFacturaCorrelativo()).padStart(4, '0');
+  let compact = formatFechaFactura(new Date()).compact;
+  if (dateInput) {
+    const [yyyy, mm, dd] = dateInput.split('-');
+    compact = `${dd}${mm}${yyyy}`;
+  }
+  const el = document.getElementById('fac-preview-num');
+  if (el) el.textContent = `${nextSeq}-${compact}`;
+};
+
+window.abrirModalNuevaFactura = function() {
+  const modal = document.getElementById('modal-nueva-factura');
+  if (!modal) return;
+  const today = formatFechaFactura(new Date());
+  document.getElementById('fac-cliente').value = '';
+  document.getElementById('fac-rif').value = '';
+  document.getElementById('fac-wa').value = '';
+  document.getElementById('fac-dir').value = '';
+  document.getElementById('fac-fecha').value = today.iso;
+  document.getElementById('fac-bcv').value = '';
+  document.getElementById('fac-obs').value = '';
+  facModalItems = [{ titulo: '', desc: '', cant: 1, precio: 30 }];
+  renderFacModalItems();
+  window.actualizarPreviewNumeroFactura();
+  modal.classList.add('open');
+};
+
+window.closeModalNuevaFactura = function() {
+  document.getElementById('modal-nueva-factura')?.classList.remove('open');
+};
+
+window.guardarFacturaDirecta = async function() {
+  const nombre = document.getElementById('fac-cliente')?.value.trim();
+  const rif    = document.getElementById('fac-rif')?.value.trim();
+  const rawWa  = document.getElementById('fac-wa')?.value.trim();
+  const dir    = document.getElementById('fac-dir')?.value.trim();
+  const fechaIso = document.getElementById('fac-fecha')?.value || formatFechaFactura(new Date()).iso;
+  const bcv    = parseFloat(document.getElementById('fac-bcv')?.value) || 0;
+  const obs    = document.getElementById('fac-obs')?.value.trim();
+
+  if (!nombre) return showToast('⚠️ Indica el nombre o razón social del cliente', 'error');
+
+  const itemsValidos = facModalItems
+    .map(it => ({
+      titulo: String(it.titulo || '').trim(),
+      desc: String(it.desc || '').trim(),
+      cant: Math.max(0, parseFloat(it.cant) || 0),
+      precio: Math.max(0, parseFloat(it.precio) || 0)
+    }))
+    .filter(it => it.titulo && it.cant > 0);
+
+  if (!itemsValidos.length) return showToast('⚠️ Agrega al menos un servicio con descripción', 'error');
+
+  const [yyyy, mm, dd] = fechaIso.split('-');
+  const fechaCompact = `${dd}${mm}${yyyy}`;
+  const fechaSlash   = `${dd}/${mm}/${yyyy}`;
+  const correlativo  = getNextFacturaCorrelativo();
+  const numero       = `${String(correlativo).padStart(4, '0')}-${fechaCompact}`;
+  const total        = itemsValidos.reduce((sum, it) => sum + it.cant * it.precio, 0);
+  const servicioResumen = itemsValidos.length === 1
+    ? itemsValidos[0].titulo
+    : `${itemsValidos[0].titulo} (+${itemsValidos.length - 1} más)`;
+
+  const btn = document.getElementById('btn-emitir-fac-directa');
+  if (btn) btn.disabled = true;
+
+  try {
+    const waNorm = normalizeWhatsAppVE(rawWa);
+    const ref = await addDoc(collection(db, COLS.solicitudes), {
+      tipoRegistro: 'factura_directa',
+      nombre,
+      rif: rif || '',
+      cedula: rif || '',
+      whatsapp: waNorm || rawWa || '',
+      direccion: dir || '',
+      servicio: servicioResumen,
+      descripcion: itemsValidos[0].desc || '',
+      precio: Number(total.toFixed(2)),
+      moneda: 'USD',
+      estadoCaso: 'finalizado',
+      leida: true,
+      urgencia: 'baja',
+      urgenciaLabel: 'Factura Directa',
+      facturaCorrelativo: correlativo,
+      facturaNumero: numero,
+      facturaFechaSlash: fechaSlash,
+      facturaFechaIso: fechaIso,
+      facturaEmitida: true,
+      facturaEmitidaEn: serverTimestamp(),
+      facturaItems: itemsValidos,
+      tasaBcv: bcv > 0 ? bcv : 0,
+      observaciones: obs || '',
+      timestamp: serverTimestamp()
+    });
+
+    showToast(`✅ Factura ${numero} creada correctamente`, 'success');
+    window.closeModalNuevaFactura();
+    window.open(`factura.html?id=${encodeURIComponent(ref.id)}`, '_blank');
+  } catch (err) {
+    showToast(`❌ Error al crear factura: ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.enviarFacturaWhatsApp = function(id) {
+  const f = facturasList.find(x => x.id === id) || allDocsList.find(x => x.id === id);
+  if (!f) return;
+  const waDigits = normalizeWhatsAppVE(f.whatsapp);
+  if (!waDigits) return showToast('Este cliente no tiene WhatsApp registrado.', 'error');
+  const monto = (parseFloat(String(f.precio ?? 0).replace(/[^0-9.,-]/g, '').replace(',', '.')) || 0).toFixed(2).replace('.', ',');
+  const link = `https://informaticosvenezuela.com/factura.html?id=${encodeURIComponent(f.id)}`;
+  const msg = `Hola ${f.nombre || ''}, te compartimos tu factura *${f.facturaNumero || ''}* de *Informáticos Venezuela* por *${f.servicio || 'Servicio Técnico'}* (Total: *$ ${monto} USD* o equivalente en Bs. a tasa BCV del día de pago).\n\nPuedes verla o descargarla en PDF aquí:\n${link}`;
+  window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`, '_blank');
+};
+
+window.eliminarFacturaDirecta = async function(id) {
+  const f = facturasList.find(x => x.id === id);
+  if (!f || f.tipoRegistro !== 'factura_directa') return;
+  if (!confirm(`¿Eliminar la factura directa ${f.facturaNumero || ''} de ${f.nombre || ''}?`)) return;
+  try {
+    await deleteDoc(doc(db, COLS.solicitudes, id));
+    showToast('🗑 Factura externa eliminada', 'info');
+  } catch (err) {
+    showToast(`❌ Error: ${err.message}`, 'error');
+  }
 };
 
 window.cambiarEstado = async function(nuevoEstado) {

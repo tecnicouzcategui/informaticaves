@@ -120,11 +120,16 @@
           <div style="font-size:1.8rem;font-weight:900;color:var(--red)" id="stat-pendientes">—</div>
           <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem">Sin leer</div>
         </div>
+        <div class="card" style="text-align:center;cursor:pointer;transition:transform 0.2s;" onclick="document.querySelector('[data-tab=\'facturas\']').click()" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+          <div style="font-size:1.8rem;font-weight:900;color:#22d3ee" id="stat-facturas">—</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem">Facturas emitidas</div>
+        </div>
       </div>
 
       <!-- Tabs -->
       <div class="admin-tabs" style="margin-bottom:1.5rem">
         <button class="admin-tab active" data-tab="solicitudes">📥 Solicitudes</button>
+        <button class="admin-tab" data-tab="facturas">🧾 Facturas</button>
         <button class="admin-tab" data-tab="tecnicos">⚡ Red de Técnicos</button>
         <button class="admin-tab" data-tab="servicios">🔧 Servicios</button>
         <button class="admin-tab" data-tab="clientes">👥 Clientes Registrados</button>
@@ -158,6 +163,39 @@
             </thead>
             <tbody id="solicitudes-tbody">
               <tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--text-dim)"><span class="spinner"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB: Facturas (Emitidas y Clientes Externos) ───────────── -->
+      <div id="tab-facturas" class="tab-pane hidden">
+        <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem">
+          <div>
+            <h2 style="font-size:1.1rem;font-weight:700">🧾 Gestión de Facturas</h2>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">Numeración automática <code style="color:#22d3ee;">0001-DDMMAAAA</code> &middot; Sin IVA &middot; No agente de retención &middot; Divisas ($) / BCV.</p>
+          </div>
+          <div class="flex gap-2" style="flex-wrap:wrap">
+            <a href="factura.html" target="_blank" class="btn btn-secondary btn-sm">📄 Factura en Blanco</a>
+            <button class="btn btn-primary btn-sm" onclick="window.abrirModalNuevaFactura()">➕ Nueva Factura (Cliente Externo)</button>
+          </div>
+        </div>
+        <div class="table-wrapper" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>N° Factura</th>
+                <th>Fecha Trabajo</th>
+                <th>Origen</th>
+                <th>Cliente</th>
+                <th>C.I. / RIF</th>
+                <th>Servicio</th>
+                <th>Total ($)</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="facturas-tbody">
+              <tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text-dim)">Cargando facturas...</td></tr>
             </tbody>
           </table>
         </div>
@@ -440,10 +478,72 @@
       </div>
     </div>
 
-    <div class="flex mt-2" style="gap:0.75rem;margin-top:1rem;justify-content:space-between">
+    <div class="flex mt-2" style="gap:0.75rem;margin-top:1rem;justify-content:space-between;flex-wrap:wrap">
       <button class="btn btn-primary" id="btn-modal-asignar-directo" style="background:#f6ad55; color:#1a202c; font-weight:700;" onclick="window.abrirModalAsignar(currentDetalleSolicitudId)">⚡ Asignar Técnico</button>
-      <a href="#" id="btn-factura" class="btn btn-secondary hidden" target="_blank" style="background:var(--green); color:white; border-color:var(--green);">📄 Generar Factura</a>
+      <button type="button" id="btn-factura" class="btn btn-secondary" style="background:#059669; color:white; border-color:#10b981; font-weight:700;" onclick="window.emitirYEnviarFactura(currentDetalleSolicitudId)">📄 Emitir y Enviar Factura</button>
       <button class="btn btn-secondary" onclick="closeDetalleSolicitud()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal: Nueva Factura Directa (Cliente Externo) ─────────── -->
+<div class="modal-backdrop" id="modal-nueva-factura" role="dialog" aria-modal="true">
+  <div class="modal-box" style="position:relative;max-width:640px;max-height:92vh;overflow-y:auto;">
+    <button class="modal-close" onclick="window.closeModalNuevaFactura()">✕</button>
+    <h2 class="modal-title mb-1">🧾 Nueva Factura Directa</h2>
+    <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">
+      Para clientes que <strong>no solicitaron por la página</strong>. Correlativo estimado: <strong id="fac-preview-num" style="color:#22d3ee;font-family:monospace;">0001-27122026</strong>
+    </p>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
+      <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
+        <label class="form-label" for="fac-cliente">Nombre o Razón Social *</label>
+        <input type="text" id="fac-cliente" class="form-input" placeholder="Ej: Empresa XYZ, C.A. o Juan Pérez">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="fac-rif">C.I. / RIF</label>
+        <input type="text" id="fac-rif" class="form-input" placeholder="Ej: V-12345678 / J-12345678-9">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="fac-wa">WhatsApp / Teléfono</label>
+        <input type="text" id="fac-wa" class="form-input" placeholder="Ej: 0424-1234567">
+        <small style="font-size:0.72rem;color:var(--text-muted)">Si el cliente consulta con este WhatsApp en la web, podrá ver su factura.</small>
+      </div>
+      <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
+        <label class="form-label" for="fac-dir">Dirección</label>
+        <input type="text" id="fac-dir" class="form-input" placeholder="Dirección del cliente">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="fac-fecha">Fecha del trabajo *</label>
+        <input type="date" id="fac-fecha" class="form-input" oninput="window.actualizarPreviewNumeroFactura()">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="fac-bcv">Tasa BCV (Bs./USD, opcional)</label>
+        <input type="number" id="fac-bcv" class="form-input" placeholder="Opcional" step="0.01" min="0">
+      </div>
+    </div>
+
+    <div style="margin-top:1rem">
+      <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+        <label class="form-label" style="margin:0">Servicios / Trabajos realizados *</label>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.agregarItemFacturaModal()">+ Agregar ítem</button>
+      </div>
+      <div id="fac-items-list" style="display:flex;flex-direction:column;gap:0.6rem"></div>
+    </div>
+
+    <div class="form-group mt-2">
+      <label class="form-label" for="fac-obs">Observaciones / Garantía (opcional)</label>
+      <textarea id="fac-obs" class="form-textarea" rows="2" placeholder="Ej: Garantía de 30 días por instalación..."></textarea>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:0.75rem 1rem;background:rgba(15,23,42,0.6);border:1px solid rgba(56,189,248,0.3);border-radius:8px;margin-top:0.75rem">
+      <span style="font-size:0.82rem;color:var(--text-muted)">Sin IVA &middot; No agente de retención</span>
+      <strong style="font-size:1.15rem;color:#22d3ee;font-family:monospace" id="fac-modal-total">Total: $ 30,00</strong>
+    </div>
+
+    <div class="flex gap-2 mt-2" style="margin-top:1rem">
+      <button type="button" class="btn btn-primary" id="btn-emitir-fac-directa" style="flex:1;background:linear-gradient(135deg,#0ea5e9,#2563eb);" onclick="window.guardarFacturaDirecta()">🧾 Emitir Factura y Abrir PDF</button>
+      <button type="button" class="btn btn-secondary" onclick="window.closeModalNuevaFactura()">Cancelar</button>
     </div>
   </div>
 </div>

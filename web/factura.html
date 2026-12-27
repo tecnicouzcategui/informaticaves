@@ -1196,19 +1196,34 @@
         document.title = `Factura ${invInfo.numero} | Informáticos Venezuela`;
 
         document.getElementById('inp-cliente').value = data.nombre || '';
-        document.getElementById('inp-rif').value     = data.cedula || data.rif || '';
+        document.getElementById('inp-rif').value     = data.rif || data.cedula || '';
         document.getElementById('inp-tel').value     = data.whatsapp || '';
         document.getElementById('inp-dir').value     = data.direccion || '';
+        if (data.tasaBcv && Number(data.tasaBcv) > 0) {
+          ctrlBcv.value = Number(data.tasaBcv);
+        }
+        if (data.observaciones) {
+          document.getElementById('inp-notes').value = data.observaciones;
+        }
 
-        const parsedPrice = parseFloat(String(data.precio ?? 0).replace(/[^0-9.,-]/g, '').replace(',', '.')) || 0;
-        items = [
-          {
-            titulo: data.servicio || 'Servicio Técnico Informático',
-            desc: data.descripcion || data.detalles || 'Soporte técnico profesional.',
-            cant: 1,
-            precio: parsedPrice
-          }
-        ];
+        if (Array.isArray(data.facturaItems) && data.facturaItems.length > 0) {
+          items = data.facturaItems.map(it => ({
+            titulo: it.titulo || 'Servicio Técnico',
+            desc: it.desc || '',
+            cant: Number(it.cant) || 1,
+            precio: Number(it.precio) || 0
+          }));
+        } else {
+          const parsedPrice = parseFloat(String(data.precio ?? 0).replace(/[^0-9.,-]/g, '').replace(',', '.')) || 0;
+          items = [
+            {
+              titulo: data.servicio || 'Servicio Técnico Informático',
+              desc: data.descripcion || data.detalles || 'Soporte técnico profesional.',
+              cant: 1,
+              precio: parsedPrice
+            }
+          ];
+        }
 
         renderItems();
       } catch (err) {

@@ -611,7 +611,17 @@
               </div>
 
               <!-- Información del Técnico Asignado -->
-              ${s.tecnicoNombre ? `
+              ${s.tipoRegistro === 'factura_directa' ? `
+                <div style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.35);border-radius:10px;padding:0.75rem 1rem;margin:0.75rem 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+                  <div>
+                    <div style="font-size:0.72rem;color:#22d3ee;font-weight:700;text-transform:uppercase;">🧾 Factura Emitida</div>
+                    <div style="color:var(--text);font-weight:700;font-size:0.95rem;">N° ${escapeHtml(s.facturaNumero || '—')}</div>
+                  </div>
+                  <a href="factura.html?id=${encodeURIComponent(s.id)}" class="btn btn-sm" target="_blank" style="background:#0ea5e9;color:#fff;border:none;font-weight:700;text-decoration:none;">
+                    📄 Ver / Descargar PDF
+                  </a>
+                </div>
+              ` : s.tecnicoNombre ? `
                 <div style="background:rgba(246,173,85,0.08);border:1px solid rgba(246,173,85,0.3);border-radius:10px;padding:0.75rem 1rem;margin:0.75rem 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
                   <div>
                     <div style="font-size:0.72rem;color:#f6ad55;font-weight:700;text-transform:uppercase;">⚡ Técnico Especialista Asignado:</div>
@@ -637,16 +647,20 @@
                 </div>
               ` : ''}
 
-              ${estado === 'finalizado' ? `
+              ${s.facturaEmitida && s.tipoRegistro !== 'factura_directa' ? `
+                <a href="factura.html?id=${encodeURIComponent(s.id)}" class="btn btn-secondary w-full" target="_blank" style="margin-bottom:0.5rem;background:#064e3b;color:#6ee7b7;border-color:#10b981;font-weight:700;text-decoration:none;">
+                  🧾 Ver / Descargar mi Factura ${s.facturaNumero ? `(${escapeHtml(s.facturaNumero)})` : ''}
+                </a>
+              ` : ''}
+
+              ${s.tipoRegistro === 'factura_directa' ? '' : estado === 'finalizado' ? `
                 ${yaValorado
                   ? `<div style="text-align:center;background:rgba(104,211,145,0.08);border:1px solid #68d391;border-radius:8px;padding:0.75rem;margin-top:0.5rem;">
                        <div style="font-size:1.5rem;margin-bottom:0.3rem;">🔒</div>
                        <div style="color:#68d391;font-weight:700;font-size:0.9rem;">CASO CERRADO</div>
                        <div style="color:var(--text-dim);font-size:0.8rem;margin-top:0.2rem;">Ya valoraste este servicio. ¡Gracias por tu confianza!</div>
                      </div>
-                     <a href="factura.html?id=${s.id}" class="btn btn-secondary w-full" target="_blank" style="margin-top:0.5rem;background:#2d3748;color:#68d391;border-color:#68d391;">
-                       📄 Ver mi Factura
-                     </a>`
+                     ${!s.facturaEmitida ? `<a href="factura.html?id=${encodeURIComponent(s.id)}" class="btn btn-secondary w-full" target="_blank" style="margin-top:0.5rem;background:#2d3748;color:#68d391;border-color:#68d391;">📄 Ver mi Factura</a>` : ''}`
                   : `<button class="btn btn-primary valorar-btn" data-id="${s.id}" data-servicio="${s.servicio}">⭐ Valorar este servicio</button>
                      <a href="https://wa.me/584242964339?text=${encodeURIComponent(`Hola Soporte Informáticos Venezuela, mi solicitud de ${s.servicio} ya fue finalizada. ¡Gracias!`)}"
                         class="btn btn-secondary w-full" target="_blank" style="margin-top:0.5rem;">
