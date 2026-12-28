@@ -545,10 +545,23 @@
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
 
     try {
-      // Escuchar EN TIEMPO REAL las solicitudes de este WhatsApp
+      // Escuchar EN TIEMPO REAL las solicitudes/facturas de este WhatsApp (acepta 0424..., 58424... y +58424...)
+      const digits = wa.replace(/[^0-9]/g, '');
+      const waCandidates = new Set([wa, digits]);
+      if (digits.startsWith('58') && digits.length >= 12) {
+        waCandidates.add('0' + digits.slice(2));
+        waCandidates.add('+' + digits);
+      } else if (digits.startsWith('0') && digits.length === 11) {
+        waCandidates.add('58' + digits.slice(1));
+        waCandidates.add('+58' + digits.slice(1));
+      } else if (digits.length === 10 && digits.startsWith('4')) {
+        waCandidates.add('0' + digits);
+        waCandidates.add('58' + digits);
+        waCandidates.add('+58' + digits);
+      }
       const q = query(
         collection(db, COLS.solicitudes),
-        where('whatsapp', '==', wa)
+        where('whatsapp', 'in', Array.from(waCandidates).filter(Boolean).slice(0, 10))
       );
 
       unsubscribe = onSnapshot(q, async snap => {

@@ -468,7 +468,9 @@ function renderTablaFacturas() {
   tbody.innerHTML = facturasList.map(f => {
     const isDirect = f.tipoRegistro === 'factura_directa';
     const origenBadge = isDirect
-      ? `<span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:0.72rem;white-space:nowrap;">🧾 Externo</span>`
+      ? (f.clienteId
+          ? `<span class="badge" style="background:rgba(16,185,129,0.15);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35);font-size:0.72rem;white-space:nowrap;">👤 Registrado</span>`
+          : `<span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:0.72rem;white-space:nowrap;">🧾 Externo</span>`)
       : `<span class="badge" style="background:rgba(104,211,145,0.15);color:#68d391;border:1px solid rgba(104,211,145,0.35);font-size:0.72rem;white-space:nowrap;">🌐 Web</span>`;
     const numStr = f.facturaNumero || 'Pendiente';
     const fechaStr = f.facturaFechaSlash || f.timestamp?.toDate?.()?.toLocaleDateString('es-VE') || '—';
@@ -741,6 +743,29 @@ window.verDetalles = function(id) {
   modal.classList.add('open');
 };
 
+function abrirPestanaFactura() {
+  const tab = window.open('', '_blank');
+  if (tab && !tab.closed) {
+    try {
+      tab.document.open();
+      tab.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Generando factura...</title></head><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1120;color:#e2e8f0;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;">🧾 Generando factura...</body></html>`);
+      tab.document.close();
+    } catch (_) {}
+  }
+  return tab;
+}
+
+function navegarPestanaFactura(tab, url) {
+  if (tab && !tab.closed) {
+    try {
+      tab.location.replace(url);
+      tab.focus();
+      return;
+    } catch (_) {}
+  }
+  window.location.href = url;
+}
+
 window.emitirYEnviarFactura = async function(id) {
   if (!id) return;
   const s = solicitudesList.find(x => x.id === id) || allDocsList.find(x => x.id === id);
@@ -748,6 +773,9 @@ window.emitirYEnviarFactura = async function(id) {
 
   const btn = document.getElementById('btn-factura');
   if (btn) btn.disabled = true;
+
+  // Abrir pestaña síncronamente dentro del clic para que el navegador la abra como pestaña y no como ventana/popup
+  const facTab = abrirPestanaFactura();
 
   try {
     let numero = s.facturaNumero;
@@ -770,8 +798,9 @@ window.emitirYEnviarFactura = async function(id) {
     });
 
     showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
-    window.open(`factura.html?id=${encodeURIComponent(id)}`, '_blank');
+    navegarPestanaFactura(facTab, `factura.html?id=${encodeURIComponent(id)}`);
   } catch (err) {
+    if (facTab && !facTab.closed) facTab.close();
     showToast(`❌ Error al emitir factura: ${err.message}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
@@ -835,9 +864,45 @@ window.actualizarPreviewNumeroFactura = function() {
   if (el) el.textContent = `${nextSeq}-${compact}`;
 };
 
-window.abrirModalNuevaFactura = function() {
+function poblarSelectClientesFactura(selectedId = '') {
+  const sel = document.getElementById('fac-cliente-select');
+  if (!sel) return;
+  const opts = ['<option value="">— Cliente externo (llenar manualmente) —</option>'];
+  for (const c of clientesList) {
+    const label = [c.nombre || 'Cliente', c.cedula || c.rif || '', c.whatsapp || '']
+      .filter(Boolean)
+      .join(' · ');
+    opts.push(`<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = selectedId || '';
+}
+
+window.seleccionarClienteFactura = function(clienteId) {
+  if (!clienteId) {
+    document.getElementById('fac-cliente').value = '';
+    document.getElementById('fac-rif').value = '';
+    document.getElementById('fac-wa').value = '';
+    document.getElementById('fac-dir').value = '';
+    return;
+  }
+  const c = clientesList.find(x => x.id === clienteId);
+  if (!c) return;
+  const razon = c.compania && c.compania.trim() && c.compania.trim().toLowerCase() !== 'particular'
+    ? `${c.compania.trim()} (${c.nombre || ''})`
+    : (c.nombre || '');
+  document.getElementById('fac-cliente').value = razon.trim();
+  document.getElementById('fac-rif').value     = c.rif || c.cedula || '';
+  document.getElementById('fac-wa').value      = c.whatsapp || '';
+  document.getElementById('fac-dir').value     = c.direccionCompania || c.direccionTrabajo || c.direccion || '';
+};
+
+window.abrirModalNuevaFactura = async function(clienteIdPreselect = '') {
   const modal = document.getElementById('modal-nueva-factura');
   if (!modal) return;
+  if (!clientesList.length) {
+    try { await cargarClientes(); } catch (_) {}
+  }
   const today = formatFechaFactura(new Date());
   document.getElementById('fac-cliente').value = '';
   document.getElementById('fac-rif').value = '';
@@ -846,6 +911,10 @@ window.abrirModalNuevaFactura = function() {
   document.getElementById('fac-fecha').value = today.iso;
   document.getElementById('fac-bcv').value = '';
   document.getElementById('fac-obs').value = '';
+  poblarSelectClientesFactura(clienteIdPreselect);
+  if (clienteIdPreselect) {
+    window.seleccionarClienteFactura(clienteIdPreselect);
+  }
   facModalItems = [{ titulo: '', desc: '', cant: 1, precio: 30 }];
   renderFacModalItems();
   window.actualizarPreviewNumeroFactura();
@@ -891,14 +960,21 @@ window.guardarFacturaDirecta = async function() {
   const btn = document.getElementById('btn-emitir-fac-directa');
   if (btn) btn.disabled = true;
 
+  // Abrir pestaña síncronamente dentro del clic para que el navegador la abra como pestaña y no como ventana/popup
+  const facTab = abrirPestanaFactura();
+
   try {
+    const selectedClienteId = document.getElementById('fac-cliente-select')?.value || '';
+    const waClean = String(rawWa || '').replace(/\s|-|\(|\)/g, '');
     const waNorm = normalizeWhatsAppVE(rawWa);
     const ref = await addDoc(collection(db, COLS.solicitudes), {
       tipoRegistro: 'factura_directa',
+      clienteId: selectedClienteId || '',
       nombre,
       rif: rif || '',
       cedula: rif || '',
-      whatsapp: waNorm || rawWa || '',
+      whatsapp: waClean || waNorm || '',
+      whatsappNorm: waNorm || '',
       direccion: dir || '',
       servicio: servicioResumen,
       descripcion: itemsValidos[0].desc || '',
@@ -922,8 +998,9 @@ window.guardarFacturaDirecta = async function() {
 
     showToast(`✅ Factura ${numero} creada correctamente`, 'success');
     window.closeModalNuevaFactura();
-    window.open(`factura.html?id=${encodeURIComponent(ref.id)}`, '_blank');
+    navegarPestanaFactura(facTab, `factura.html?id=${encodeURIComponent(ref.id)}`);
   } catch (err) {
+    if (facTab && !facTab.closed) facTab.close();
     showToast(`❌ Error al crear factura: ${err.message}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
@@ -1479,6 +1556,7 @@ function renderTablaClientes() {
         <td style="color:var(--text-dim);font-size:0.8rem;">${fecha}</td>
         <td>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button class="btn btn-sm" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:white;font-size:0.75rem;padding:0.25rem 0.5rem;font-weight:700;" onclick="window.abrirModalNuevaFactura('${escapeHtml(c.id)}')" title="Emitir factura con sus datos">🧾 Facturar</button>
             <button class="btn btn-sm btn-secondary" style="font-size:0.75rem;padding:0.25rem 0.5rem;" onclick="window.verFichaCliente('${c.id}')" title="Ver ficha completa">👁️ Ficha</button>
             <button class="btn btn-sm" style="background:var(--blue);color:white;font-size:0.75rem;padding:0.25rem 0.5rem;" onclick="window.gestionarClave('${sanitizeNum(c.whatsapp || c.cedula || '')}', '${escapeHtml(c.nombre || '')}')" title="Resetear contraseña">🔑 Clave</button>
             <button class="btn btn-sm btn-danger" style="font-size:0.75rem;padding:0.25rem 0.5rem;" onclick="window.eliminarCliente('${c.id}')" title="Eliminar cliente">🗑</button>

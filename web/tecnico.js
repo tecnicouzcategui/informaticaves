@@ -818,6 +818,16 @@ async function emitirFacturaDesdeTecnico(jobId) {
   const job = allSolicitudesRaw.find(j => j.id === jobId);
   if (!job) return showToast('No se encontró la solicitud.', 'error');
 
+  // Abrir pestaña síncronamente dentro del clic para que el navegador la abra como pestaña y no como ventana/popup
+  const facTab = window.open('', '_blank');
+  if (facTab && !facTab.closed) {
+    try {
+      facTab.document.open();
+      facTab.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Generando factura...</title></head><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1120;color:#e2e8f0;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;">🧾 Generando factura...</body></html>`);
+      facTab.document.close();
+    } catch (_) {}
+  }
+
   try {
     let numero = job.facturaNumero;
     let correlativo = job.facturaCorrelativo;
@@ -850,8 +860,15 @@ async function emitirFacturaDesdeTecnico(jobId) {
     });
 
     showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
-    window.open(`factura.html?id=${encodeURIComponent(jobId)}`, '_blank');
+    const url = `factura.html?id=${encodeURIComponent(jobId)}`;
+    if (facTab && !facTab.closed) {
+      facTab.location.replace(url);
+      facTab.focus();
+    } else {
+      window.location.href = url;
+    }
   } catch (err) {
+    if (facTab && !facTab.closed) facTab.close();
     console.error('Error emitiendo factura:', err);
     showToast('Error al emitir factura: ' + err.message, 'error');
   }

@@ -177,7 +177,7 @@
           </div>
           <div class="flex gap-2" style="flex-wrap:wrap">
             <a href="factura.html" target="_blank" class="btn btn-secondary btn-sm">📄 Factura en Blanco</a>
-            <button class="btn btn-primary btn-sm" onclick="window.abrirModalNuevaFactura()">➕ Nueva Factura (Cliente Externo)</button>
+            <button class="btn btn-primary btn-sm" onclick="window.abrirModalNuevaFactura()">➕ Nueva Factura</button>
           </div>
         </div>
         <div class="table-wrapper" style="overflow-x:auto">
@@ -486,14 +486,21 @@
   </div>
 </div>
 
-<!-- ── Modal: Nueva Factura Directa (Cliente Externo) ─────────── -->
+<!-- ── Modal: Nueva Factura Directa (Registrado o Externo) ────── -->
 <div class="modal-backdrop" id="modal-nueva-factura" role="dialog" aria-modal="true">
   <div class="modal-box" style="position:relative;max-width:640px;max-height:92vh;overflow-y:auto;">
     <button class="modal-close" onclick="window.closeModalNuevaFactura()">✕</button>
-    <h2 class="modal-title mb-1">🧾 Nueva Factura Directa</h2>
+    <h2 class="modal-title mb-1">🧾 Nueva Factura</h2>
     <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">
-      Para clientes que <strong>no solicitaron por la página</strong>. Correlativo estimado: <strong id="fac-preview-num" style="color:#22d3ee;font-family:monospace;">0001-27122026</strong>
+      Elige un <strong>cliente registrado</strong> para cargar sus datos automáticamente o llénalos manualmente para un cliente externo. Correlativo estimado: <strong id="fac-preview-num" style="color:#22d3ee;font-family:monospace;">0001-27122026</strong>
     </p>
+
+    <div class="form-group" style="margin-bottom:0.85rem;background:rgba(14,165,233,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:0.75rem;">
+      <label class="form-label" for="fac-cliente-select" style="color:#38bdf8;margin-bottom:0.35rem;">👥 Cargar cliente ya registrado (opcional)</label>
+      <select id="fac-cliente-select" class="form-select" onchange="window.seleccionarClienteFactura(this.value)" style="margin:0;">
+        <option value="">— Cliente externo (llenar manualmente) —</option>
+      </select>
+    </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
       <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
@@ -700,7 +707,7 @@
     navigator.serviceWorker.register(swPath).catch(console.warn);
   }
 
-  import { initAdmin } from './admin.js?v=67';
+  import { initAdmin } from './admin.js?v=69';
   import { loginGoogle, loginEmail, logout, currentUser, onAuthChange, forceAdmin, isSuperAdminIdentifier, isSuperAdminPassword, loginAsSuperAdmin } from './auth.js';
   import { db, collection, query, orderBy, getDocs, where } from './firebase.js';
 
