@@ -142,7 +142,7 @@
       background: linear-gradient(135deg, #070d1a 0%, #0f172a 62%, #152645 100%);
       border-bottom: 4px solid #00c2ff;
       color: #ffffff;
-      padding: 24px 38px 20px;
+      padding: 18px 36px 15px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -234,11 +234,11 @@
 
     /* Cuerpo */
     .content {
-      padding: 20px 38px 14px;
+      padding: 15px 36px 10px;
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 15px;
+      gap: 11px;
     }
 
     .meta-strip {
@@ -378,7 +378,7 @@
     }
 
     tbody tr:last-child td { border-bottom: none; }
-    tbody tr.spacer td { background: #f8fafc66; padding: 13px 12px; }
+    tbody tr.spacer td { background: #f8fafc66; padding: 9px 12px; }
 
     .item-code {
       font-family: 'Consolas', 'Courier New', monospace;
@@ -459,12 +459,12 @@
     .pay-box {
       border: 1px solid #dbe4ef;
       border-radius: 8px;
-      padding: 13px 15px;
+      padding: 10px 13px;
       background: #f0f9ff99;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      font-size: 8pt;
+      gap: 6px;
+      font-size: 7.8pt;
       color: #334155;
     }
 
@@ -591,16 +591,16 @@
     .notes-box {
       border: 1px dashed #cbd5e1;
       border-radius: 7px;
-      padding: 9px 14px;
+      padding: 7px 13px;
     }
 
     .notes-title {
-      font-size: 7pt;
+      font-size: 6.9pt;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.7px;
       color: #64748b;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
 
     .notes-area {
@@ -608,12 +608,12 @@
       border: none;
       resize: none;
       font-family: inherit;
-      font-size: 8.2pt;
+      font-size: 8pt;
       color: #334155;
-      line-height: 1.5;
+      line-height: 1.4;
       background: transparent;
       outline: none;
-      min-height: 36px;
+      min-height: 26px;
     }
 
     /* Firmas */
@@ -622,10 +622,40 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 60px;
-      padding-top: 24px;
-      padding-bottom: 6px;
+      padding-top: 4px;
+      padding-bottom: 4px;
       text-align: center;
       font-size: 8pt;
+      align-items: end;
+    }
+
+    .sig-img-wrap {
+      height: 54px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      margin-bottom: -8px;
+    }
+
+    .sig-img {
+      max-height: 60px;
+      max-width: 155px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .bank-box {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 7.4pt;
+      line-height: 1.45;
+      color: #1e293b;
+    }
+
+    .bank-box strong {
+      color: #0c4a6e;
     }
 
     .sig-line {
@@ -860,6 +890,11 @@
           <p>
             Monto expresado en <strong>divisas ($ USD)</strong> o su equivalente en <strong>Bolívares (Bs.)</strong> calculado a la <strong>tasa oficial del Banco Central de Venezuela (BCV)</strong> vigente el día del pago.
           </p>
+          <div class="bank-box">
+            <div><strong>Pago Móvil:</strong> <span class="mono">04242964339</span> &middot; C.I. <span class="mono">12832779</span> &middot; <strong>Mercantil</strong></div>
+            <div><strong>Transferencia:</strong> Luis Uzcátegui &middot; <span class="mono">V-12832779</span> &middot; Banco Mercantil</div>
+            <div><strong>Cta. Corriente:</strong> <span class="mono" style="font-weight:700;color:#0f172a;">0105 0031 1110 3156 0432</span></div>
+          </div>
           <div class="pay-methods">
             <label><input type="checkbox" /> Efectivo USD</label>
             <label><input type="checkbox" /> Pago Móvil (Bs.)</label>
@@ -916,10 +951,14 @@
       <!-- Firmas -->
       <section class="signatures">
         <div>
+          <div class="sig-img-wrap">
+            <img src="firma_luis.png" alt="Firma de Luis Uzcátegui" class="sig-img" />
+          </div>
           <div class="sig-line">Luis Uzcátegui</div>
           <div class="sig-sub">Informáticos Venezuela &middot; Firma y Sello</div>
         </div>
         <div>
+          <div class="sig-img-wrap"></div>
           <div class="sig-line">Recibido Conforme — Cliente</div>
           <div class="sig-sub">Nombre, C.I. / Firma y Fecha</div>
         </div>

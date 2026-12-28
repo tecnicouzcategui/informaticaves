@@ -1,7 +1,7 @@
 // ============================================================
 // sw.js — Service Worker PWA (Network-first, JS always fresh)
 // ============================================================
-const CACHE_NAME = 'informaticosvenezuela-cache-v67';
+const CACHE_NAME = 'informaticosvenezuela-cache-v68';
 // Solo cachear assets estáticos (imágenes, íconos, CSS)
 // Los archivos .js, .css y .html siempre se buscan en la red primero
 const STATIC_ASSETS = [
@@ -11,6 +11,7 @@ const STATIC_ASSETS = [
   '/favicon.png',
   '/logo_oficial.svg',
   '/logo_emblem.svg',
+  '/firma_luis.png',
   '/manifest.json'
 ];
 
