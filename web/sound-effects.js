@@ -322,6 +322,73 @@ export function playNotificationSound() {
   } catch (_) {}
 }
 
+/**
+ * SONIDO: Alerta Sonora Diferenciada por Tipo de Evento del Administrador
+ * @param {string} tipo - 'registro_cliente' | 'registro_tecnico' | 'login_cliente' | 'login_tecnico' | 'nueva_solicitud' | 'nueva_valoracion' | 'factura_leida' | 'factura_emitida' | 'consulta_solicitudes' | etc.
+ */
+export function playAdminEventSound(tipo = 'info') {
+  const t = String(tipo || '').toLowerCase();
+  if (t === 'nueva_solicitud') {
+    playAlarmSound();
+    return;
+  }
+
+  const ctx = getAudioContext();
+  const playTones = (tones, wave = 'sine', vib = [120]) => {
+    triggerVibration(vib);
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime;
+      tones.forEach(({ f, at, d, gain }) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(f, t0 + at);
+        g.gain.setValueAtTime(0.001, t0 + at);
+        g.gain.linearRampToValueAtTime(gain, t0 + at + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + at + d);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t0 + at);
+        osc.stop(t0 + at + d + 0.03);
+      });
+    } catch (_) {}
+  };
+
+  if (t === 'registro_cliente' || t === 'registro_tecnico') {
+    playTones([
+      { f: 523.25, at: 0.00, d: 0.14, gain: 0.35 },
+      { f: 659.25, at: 0.11, d: 0.14, gain: 0.38 },
+      { f: 783.99, at: 0.22, d: 0.16, gain: 0.40 },
+      { f: 1046.5, at: 0.33, d: 0.30, gain: 0.45 }
+    ], 'triangle', [120, 60, 180]);
+  } else if (t === 'login_cliente' || t === 'login_tecnico') {
+    playTones([
+      { f: 698.46, at: 0.00, d: 0.11, gain: 0.25 },
+      { f: 880.00, at: 0.10, d: 0.18, gain: 0.28 }
+    ], 'sine', [90]);
+  } else if (t === 'nueva_valoracion') {
+    playTones([
+      { f: 783.99, at: 0.00, d: 0.14, gain: 0.32 },
+      { f: 987.77, at: 0.10, d: 0.14, gain: 0.34 },
+      { f: 1174.66, at: 0.20, d: 0.20, gain: 0.38 },
+      { f: 1567.98, at: 0.32, d: 0.34, gain: 0.34 }
+    ], 'sine', [100, 60, 140]);
+  } else if (t === 'factura_leida') {
+    playTones([
+      { f: 987.77, at: 0.00, d: 0.12, gain: 0.32 },
+      { f: 1318.51, at: 0.10, d: 0.26, gain: 0.36 }
+    ], 'sine', [100, 50, 100]);
+  } else if (t === 'factura_emitida') {
+    playTones([
+      { f: 1046.50, at: 0.00, d: 0.10, gain: 0.28 },
+      { f: 1396.91, at: 0.08, d: 0.28, gain: 0.32 }
+    ], 'triangle', [120]);
+  } else {
+    playNotificationSound();
+  }
+}
+
 // Exportar funciones globalmente en window para llamadas rápidas desde scripts no modulares
 if (typeof window !== 'undefined') {
   window.SoundEffects = {
@@ -330,6 +397,7 @@ if (typeof window !== 'undefined') {
     playStatusChangeSound,
     playNewRequestCreatedSound,
     playNotificationSound,
+    playAdminEventSound,
     triggerVibration
   };
 }

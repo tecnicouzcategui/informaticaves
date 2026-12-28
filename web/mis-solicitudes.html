@@ -311,7 +311,7 @@
   import { 
     db, getDocs, collection, query, where, doc, updateDoc, 
     serverTimestamp, addDoc, COLS, getSolicitudesByWhatsApp, guardarValoracion, getValoracionBySolicitud,
-    onSnapshot
+    onSnapshot, logAdminEvent
   } from './firebase.js';
   import * as Auth from './auth.js';
   import { onAuthChange, isAdmin } from './auth.js';
@@ -537,6 +537,18 @@
 
     // Guardar para la próxima vez
     localStorage.setItem('infovzla_wa', wa);
+    try {
+      const esAdminLocal = isAdmin || localStorage.getItem('infovzla_local_admin') === '1';
+      if (!esAdminLocal && sessionStorage.getItem('iv_last_consulta_wa') !== wa) {
+        sessionStorage.setItem('iv_last_consulta_wa', wa);
+        logAdminEvent(
+          'consulta_solicitudes',
+          `Cliente consultó sus solicitudes/facturas`,
+          `WhatsApp consultado: ${wa}`,
+          { whatsapp: wa }
+        );
+      }
+    } catch (_) {}
 
     // Mostrar loader
     container.innerHTML = `<div style="text-align:center;padding:2rem;color:var(--text-dim)"><span class="spinner"></span> Buscando solicitudes...</div>`;
@@ -805,6 +817,12 @@
         comentario:  document.getElementById('valoracion-comentario').value.trim(),
         whatsapp:    normalizeWA(document.getElementById('input-buscar-wa').value.trim()),
       });
+      logAdminEvent(
+        'nueva_valoracion',
+        `Nueva calificación: ${'⭐'.repeat(estrellasSeleccionadas)} (${estrellasSeleccionadas}/5)`,
+        `${valoracionServicioNombre || 'Servicio'}${document.getElementById('valoracion-comentario').value.trim() ? ' — "' + document.getElementById('valoracion-comentario').value.trim() + '"' : ''}`,
+        { solicitudId: valoracionSolicitudId, estrellas: estrellasSeleccionadas }
+      );
       document.getElementById('modal-valoracion').classList.add('hidden');
       mostrarToast('⭐ ¡Gracias por tu valoración!', 'success');
       buscarSolicitudes(); // Refrescar para mostrar "ya valorado"

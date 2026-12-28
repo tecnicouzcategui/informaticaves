@@ -3,7 +3,7 @@
 // Informáticos Venezuela | El Técnico Luis
 // ============================================================
 
-import { guardarSolicitud, getServiciosPublicados, SERVICIOS_DEFAULT, COLS } from './firebase.js';
+import { guardarSolicitud, getServiciosPublicados, logAdminEvent, SERVICIOS_DEFAULT, COLS } from './firebase.js';
 import * as Auth from './auth.js';
 import { showToast } from './auth.js';
 import { playNewRequestCreatedSound } from './sound-effects.js';
@@ -415,6 +415,12 @@ async function handleSubmit(e) {
     // 1. Guardar en Firestore
     const newDocRef = await guardarSolicitud(solicitudData);
     const correlativo = newDocRef?.id ? `#${newDocRef.id.substring(0,6)}` : '';
+    logAdminEvent(
+      'nueva_solicitud',
+      `Nueva solicitud de ${solicitudData.nombre || 'Cliente'}`,
+      `${solicitudData.servicio || 'Servicio'} · Urgencia: ${urgConfig?.label || solicitudData.urgencia} · WA: ${solicitudData.whatsapp || '—'}`,
+      { solicitudId: newDocRef?.id || '', whatsapp: solicitudData.whatsapp || '' }
+    );
 
     // Éxito con sonido de confirmación y vibración
     playNewRequestCreatedSound();

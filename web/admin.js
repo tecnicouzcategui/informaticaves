@@ -12,7 +12,7 @@ import {
   actualizarEstadoCaso, getValoraciones,
   seedFAQsIfEmpty, getTodosTecnicos,
   actualizarEstadoTecnico, asignarTecnicoASolicitud,
-  SUPER_ADMIN_DATA, isSuperAdminIdentifier
+  SUPER_ADMIN_DATA, isSuperAdminIdentifier, logAdminEvent
 } from './firebase.js';
 import { currentUser, isAdmin, onAuthChange, showToast } from './auth.js';
 
@@ -480,7 +480,12 @@ function renderTablaFacturas() {
 
     return `
       <tr>
-        <td><code style="color:#22d3ee;font-weight:700;font-size:0.82rem;white-space:nowrap;">${escapeHtml(numStr)}</code></td>
+        <td>
+          <code style="color:#22d3ee;font-weight:700;font-size:0.82rem;white-space:nowrap;">${escapeHtml(numStr)}</code>
+          ${f.facturaLeida
+            ? `<div style="margin-top:0.2rem;"><span class="badge" style="background:rgba(34,211,238,0.14);color:#22d3ee;border:1px solid rgba(34,211,238,0.38);font-size:0.65rem;white-space:nowrap;">👁 Leída</span></div>`
+            : `<div style="margin-top:0.2rem;"><span class="badge" style="background:rgba(148,163,184,0.1);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);font-size:0.65rem;white-space:nowrap;">⏳ Sin leer</span></div>`}
+        </td>
         <td style="color:var(--text-muted);font-size:0.82rem;white-space:nowrap;">${escapeHtml(fechaStr)}</td>
         <td>${origenBadge}</td>
         <td style="color:var(--text);font-weight:600">${escapeHtml(f.nombre || '—')}</td>
@@ -771,6 +776,12 @@ window.emitirYEnviarFactura = async function(id) {
       facturaEmitidaEn: serverTimestamp()
     });
 
+    logAdminEvent(
+      'factura_emitida',
+      `Factura ${numero} emitida`,
+      `Cliente: ${s.nombre || '—'} · ${s.servicio || 'Servicio'}`,
+      { solicitudId: id, facturaNumero: numero }
+    );
     showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
     window.location.href = `factura.html?id=${encodeURIComponent(id)}`;
   } catch (err) {
@@ -966,6 +977,12 @@ window.guardarFacturaDirecta = async function() {
       timestamp: serverTimestamp()
     });
 
+    logAdminEvent(
+      'factura_emitida',
+      `Factura ${numero} emitida`,
+      `Cliente: ${nombre} · ${servicioResumen} ($ ${total.toFixed(2).replace('.', ',')})`,
+      { solicitudId: ref.id, facturaNumero: numero }
+    );
     showToast(`✅ Factura ${numero} creada correctamente`, 'success');
     window.closeModalNuevaFactura();
     window.location.href = `factura.html?id=${encodeURIComponent(ref.id)}`;

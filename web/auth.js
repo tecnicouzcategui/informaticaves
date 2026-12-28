@@ -7,7 +7,7 @@ import {
   guardarTecnico, getTecnico, getTecnicoByWA, getTecnicoByCedula,
   sha256, loginClienteByHash, setClientePasswordHash,
   collection, doc, setDoc, getDocs, query, where, serverTimestamp,
-  SUPER_ADMIN_DATA, isSuperAdminIdentifier, ensureSuperAdminInFirestore, COLS
+  SUPER_ADMIN_DATA, isSuperAdminIdentifier, ensureSuperAdminInFirestore, logAdminEvent, COLS
 } from './firebase.js';
 
 // ── Helper: Compresión de Imagen en Cliente (JPG/PNG a Base64 optimizado) ──
@@ -1112,6 +1112,13 @@ export function openAuthModal(defaultTab = 'solicitante', initialMode = 'login',
           localStorage.setItem('infovzla_user_nombre', nombre);
           try { localStorage.setItem('infovzla_user_foto', uploadedTecnicoFotoBase64); } catch(_) {}
 
+          await logAdminEvent(
+            'registro_tecnico',
+            `Nuevo técnico registrado: ${nombre}`,
+            `Cédula: ${cedula.toUpperCase()} · WA: ${wa} · Zona: ${zona || 'No indicada'}`,
+            { cedula: cedula.toUpperCase(), whatsapp: wa }
+          );
+
           showToast('✅ ¡Cuenta de Técnico creada exitosamente!', 'success');
           modal.classList.remove('open');
           window.location.href = 'tecnico.html';
@@ -1231,6 +1238,13 @@ export function openAuthModal(defaultTab = 'solicitante', initialMode = 'login',
           localStorage.setItem('infovzla_user_cedula', cedula.toUpperCase());
           localStorage.setItem('infovzla_user_nombre', nombre);
           try { localStorage.setItem('infovzla_user_foto', uploadedSolicitanteFotoBase64); } catch(_) {}
+
+          await logAdminEvent(
+            'registro_cliente',
+            `Nuevo cliente registrado: ${nombre}`,
+            `Cédula: ${cedula.toUpperCase()} · WA: ${wa} · Empresa: ${compania || 'Particular'}`,
+            { cedula: cedula.toUpperCase(), whatsapp: wa }
+          );
 
           showToast('✅ ¡Cuenta de Solicitante creada exitosamente!', 'success');
           modal.classList.remove('open');
@@ -1391,6 +1405,13 @@ export function openAuthModal(defaultTab = 'solicitante', initialMode = 'login',
                 email: tecExistente.email || ''
               };
 
+              await logAdminEvent(
+                'login_tecnico',
+                `${userNombre} inició sesión (Técnico)`,
+                `Cédula: ${userCedula} · WA: ${userWhatsApp || '—'}`,
+                { cedula: userCedula, whatsapp: userWhatsApp || '' }
+              );
+
               showToast('✅ Sesión de Técnico iniciada con éxito', 'success');
               closeModalAuth();
               notifyListeners();
@@ -1515,6 +1536,13 @@ export function openAuthModal(defaultTab = 'solicitante', initialMode = 'login',
                 displayName: userNombre,
                 email: cliExistente.email || ''
               };
+
+              await logAdminEvent(
+                'login_cliente',
+                `${userNombre} inició sesión (Cliente)`,
+                `Cédula: ${userCedula} · WA: ${userWhatsApp || '—'}`,
+                { cedula: userCedula, whatsapp: userWhatsApp || '' }
+              );
 
               showToast('✅ Sesión de Solicitante iniciada con éxito', 'success');
               closeModalAuth();

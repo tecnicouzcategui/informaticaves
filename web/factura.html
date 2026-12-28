@@ -978,7 +978,7 @@
   </article>
 
   <script type="module">
-    import { db, COLS, doc, getDoc, getDocs, collection, updateDoc } from './firebase.js';
+    import { db, COLS, doc, getDoc, getDocs, collection, updateDoc, serverTimestamp, logAdminEvent, isSuperAdminIdentifier } from './firebase.js';
 
     const itemsBody = document.getElementById('items-body');
     const ctrlNum   = document.getElementById('ctrl-num');
@@ -1265,6 +1265,28 @@
         }
 
         renderItems();
+        // Notificar al Administrador cuando el CLIENTE lee/abre su factura (sin auto-alertar al propio Admin)
+        try {
+          const isViewerAdmin = (
+            localStorage.getItem('infovzla_local_admin') === '1' ||
+            localStorage.getItem('infovzla_user_role') === 'admin' ||
+            isSuperAdminIdentifier(localStorage.getItem('infovzla_user_cedula'))
+          );
+          const readFlagKey = 'iv_fac_read_' + id;
+          if (!isViewerAdmin && !sessionStorage.getItem(readFlagKey)) {
+            sessionStorage.setItem(readFlagKey, '1');
+            updateDoc(doc(db, COLS.solicitudes, id), {
+              facturaLeida: true,
+              facturaLeidaEn: serverTimestamp()
+            }).catch(() => {});
+            logAdminEvent(
+              'factura_leida',
+              (data.nombre || 'Un cliente') + ' abrió la factura ' + invInfo.numero,
+              (data.servicio || 'Servicio técnico') + ' · WA: ' + (data.whatsapp || '—'),
+              { solicitudId: id, facturaNumero: invInfo.numero }
+            );
+          }
+        } catch (_) {}
       } catch (err) {
         console.error('[Factura] Error cargando solicitud:', err);
         errBanner.textContent = 'No se pudo cargar la solicitud desde el servidor. Puedes editar los datos manualmente.';

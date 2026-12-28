@@ -70,6 +70,7 @@ const COLS = {
   clientes:     'clientes',
   tecnicos:     'tecnicos',
   valoraciones: 'valoraciones',
+  adminEvents:  'admin_events',
 };
 
 // ── Exportaciones ────────────────────────────────────────────
@@ -785,5 +786,26 @@ export async function actualizarEstadoPorTecnico(solicitudId, nuevoEstado, notaT
     updatePayload.notaTecnica = notaTecnica;
   }
   return updateDoc(doc(db, COLS.solicitudes, solicitudId), updatePayload);
+}
+
+/**
+ * Registra una acción relevante en la página para alertar en tiempo real al Administrador
+ * con sonido y notificación estética en el centro de actividad.
+ * No bloquea nunca el flujo del usuario si hay fallo de red o permisos.
+ */
+export async function logAdminEvent(tipo, titulo, detalle = '', meta = {}) {
+  try {
+    await addDoc(collection(db, COLS.adminEvents), {
+      tipo: String(tipo || 'info'),
+      titulo: String(titulo || 'Actividad en la página'),
+      detalle: String(detalle || ''),
+      meta: meta && typeof meta === 'object' ? meta : {},
+      leido: false,
+      pagina: (typeof window !== 'undefined' && window.location) ? window.location.pathname : '',
+      timestamp: serverTimestamp()
+    });
+  } catch (err) {
+    console.warn('[logAdminEvent] No crítico:', err?.message || err);
+  }
 }
 

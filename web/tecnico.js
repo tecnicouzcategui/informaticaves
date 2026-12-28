@@ -8,7 +8,7 @@ import {
   collection, doc, onSnapshot, query, where,
   getDoc, getDocs, updateDoc, serverTimestamp,
   getTecnico, getTecnicoByWA, getTecnicoByCedula, guardarTecnico, actualizarDisponibilidadTecnico,
-  actualizarEstadoPorTecnico, SUPER_ADMIN_DATA, isSuperAdminIdentifier
+  actualizarEstadoPorTecnico, SUPER_ADMIN_DATA, isSuperAdminIdentifier, logAdminEvent
 } from './firebase.js';
 
 import {
@@ -849,6 +849,12 @@ async function emitirFacturaDesdeTecnico(jobId) {
       facturaEmitidaEn: serverTimestamp()
     });
 
+    logAdminEvent(
+      'factura_emitida',
+      `Factura ${numero} emitida desde Panel Técnico`,
+      `Cliente: ${job.nombre || '—'} · ${job.servicio || 'Servicio'}`,
+      { solicitudId: jobId, facturaNumero: numero }
+    );
     showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
     window.location.href = `factura.html?id=${encodeURIComponent(jobId)}`;
   } catch (err) {
