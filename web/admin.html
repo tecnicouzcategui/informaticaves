@@ -176,7 +176,7 @@
             <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">Numeración automática <code style="color:#22d3ee;">0001-DDMMAAAA</code> &middot; Sin IVA &middot; No agente de retención &middot; Divisas ($) / BCV.</p>
           </div>
           <div class="flex gap-2" style="flex-wrap:wrap">
-            <a href="factura.html" target="_blank" class="btn btn-secondary btn-sm">📄 Factura en Blanco</a>
+            <a href="factura.html" class="btn btn-secondary btn-sm">📄 Factura en Blanco</a>
             <button class="btn btn-primary btn-sm" onclick="window.abrirModalNuevaFactura()">➕ Nueva Factura</button>
           </div>
         </div>
@@ -707,7 +707,7 @@
     navigator.serviceWorker.register(swPath).catch(console.warn);
   }
 
-  import { initAdmin } from './admin.js?v=69';
+  import { initAdmin } from './admin.js?v=70';
   import { loginGoogle, loginEmail, logout, currentUser, onAuthChange, forceAdmin, isSuperAdminIdentifier, isSuperAdminPassword, loginAsSuperAdmin } from './auth.js';
   import { db, collection, query, orderBy, getDocs, where } from './firebase.js';
 

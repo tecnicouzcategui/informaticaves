@@ -489,7 +489,7 @@ function renderTablaFacturas() {
         <td style="font-family:'Fira Code',monospace;color:var(--green);font-weight:700;white-space:nowrap;">${montoStr}</td>
         <td>
           <div class="flex gap-1" style="flex-wrap:nowrap;">
-            <a class="btn btn-sm btn-secondary" href="factura.html?id=${encodeURIComponent(f.id)}" target="_blank">📄 Ver / PDF</a>
+            <a class="btn btn-sm btn-secondary" href="factura.html?id=${encodeURIComponent(f.id)}">📄 Ver / PDF</a>
             ${hasWa ? `<button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="window.enviarFacturaWhatsApp('${escapeHtml(f.id)}')" title="Enviar enlace por WhatsApp">💬</button>` : ''}
             ${isDirect ? `<button class="btn btn-sm btn-danger" onclick="window.eliminarFacturaDirecta('${escapeHtml(f.id)}')" title="Eliminar factura externa">🗑</button>` : ''}
           </div>
@@ -743,29 +743,6 @@ window.verDetalles = function(id) {
   modal.classList.add('open');
 };
 
-function abrirPestanaFactura() {
-  const tab = window.open('', '_blank');
-  if (tab && !tab.closed) {
-    try {
-      tab.document.open();
-      tab.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Generando factura...</title></head><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1120;color:#e2e8f0;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;">🧾 Generando factura...</body></html>`);
-      tab.document.close();
-    } catch (_) {}
-  }
-  return tab;
-}
-
-function navegarPestanaFactura(tab, url) {
-  if (tab && !tab.closed) {
-    try {
-      tab.location.replace(url);
-      tab.focus();
-      return;
-    } catch (_) {}
-  }
-  window.location.href = url;
-}
-
 window.emitirYEnviarFactura = async function(id) {
   if (!id) return;
   const s = solicitudesList.find(x => x.id === id) || allDocsList.find(x => x.id === id);
@@ -773,9 +750,6 @@ window.emitirYEnviarFactura = async function(id) {
 
   const btn = document.getElementById('btn-factura');
   if (btn) btn.disabled = true;
-
-  // Abrir pestaña síncronamente dentro del clic para que el navegador la abra como pestaña y no como ventana/popup
-  const facTab = abrirPestanaFactura();
 
   try {
     let numero = s.facturaNumero;
@@ -798,9 +772,8 @@ window.emitirYEnviarFactura = async function(id) {
     });
 
     showToast(`✅ Factura ${numero} emitida y enviada al usuario del cliente`, 'success');
-    navegarPestanaFactura(facTab, `factura.html?id=${encodeURIComponent(id)}`);
+    window.location.href = `factura.html?id=${encodeURIComponent(id)}`;
   } catch (err) {
-    if (facTab && !facTab.closed) facTab.close();
     showToast(`❌ Error al emitir factura: ${err.message}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
@@ -960,9 +933,6 @@ window.guardarFacturaDirecta = async function() {
   const btn = document.getElementById('btn-emitir-fac-directa');
   if (btn) btn.disabled = true;
 
-  // Abrir pestaña síncronamente dentro del clic para que el navegador la abra como pestaña y no como ventana/popup
-  const facTab = abrirPestanaFactura();
-
   try {
     const selectedClienteId = document.getElementById('fac-cliente-select')?.value || '';
     const waClean = String(rawWa || '').replace(/\s|-|\(|\)/g, '');
@@ -998,9 +968,8 @@ window.guardarFacturaDirecta = async function() {
 
     showToast(`✅ Factura ${numero} creada correctamente`, 'success');
     window.closeModalNuevaFactura();
-    navegarPestanaFactura(facTab, `factura.html?id=${encodeURIComponent(ref.id)}`);
+    window.location.href = `factura.html?id=${encodeURIComponent(ref.id)}`;
   } catch (err) {
-    if (facTab && !facTab.closed) facTab.close();
     showToast(`❌ Error al crear factura: ${err.message}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
